@@ -12,6 +12,7 @@ GitHub가 신고서를 받지 않았습니다. 중복 신고 여부와 내용을
 제목과 본문의 길이, 인증 정보 포함 여부를 확인해 주세요.|Check the length of the title and description and remove any credentials.|请检查标题和描述的长度，并删除所有登录凭据。|請檢查標題與說明的長度，並移除所有登入憑證。|Confira o tamanho do título e da descrição e remova quaisquer credenciais.
 이슈 접수 서비스에 연결했습니다. 이슈는 생성하지 않았습니다.|Connected to the reporting service. No issue was created.|已连接问题报告服务，未创建议题。|已連線到問題回報服務，未建立議題。|Conexão com o serviço de relatos estabelecida. Nenhuma issue foi criada.
 GitHub에 등록한 이슈는 누구나 읽을 수 있습니다. 개인 정보와 인증 정보는 빼 주세요.|Anyone can read issues posted on GitHub. Leave out personal information and credentials.|任何人都能查看提交到 GitHub 的议题。请勿填写个人信息和登录凭据。|任何人都能查看提交至 GitHub 的議題。請勿填入個人資料和登入憑證。|As issues publicadas no GitHub são públicas. Não inclua dados pessoais nem credenciais.
+기본 환경 정보 포함|Include environment details|附上基本环境信息|附上基本環境資訊|Incluir dados do ambiente
 제목|Title|标题|標題|Título
 어떤 문제가 발생했나요?|What went wrong?|遇到了什么问题？|遇到什麼問題？|O que aconteceu?
 내용|Description|描述|說明|Descrição

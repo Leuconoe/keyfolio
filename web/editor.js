@@ -135,12 +135,16 @@ function formBody(category, data, items) {
   const [spec, variant] = fields[category]
   function field(key, label, choices = [], attributes = '') {
     const options = [...new Set([...choices, ...same.map(x => x[key])].filter(Boolean))]
-    const list = options.length ? `list="options-${key}"` : ''
     const amount = key==='price' || key==='disposal_price'
     const value = amount && data[key]!=null ? money(data[key]) : data[key] ?? ''
-    return `<label>${label}<input name="${key}" value="${esc(String(value))}" ${list} ${attributes}>
-      <datalist id="options-${key}">${options.map(v => `<option value="${esc(String(amount ? money(v) : v))}"></option>`).join('')}</datalist>
-    </label>`
+    if (options.length) {
+      return `<div class="choice">
+        <label for="field-${key}">${label}</label>
+        <input id="field-${key}" name="${key}" value="${esc(value)}" ${attributes}>
+        <div id="options-${key}" role="listbox" hidden>${options.map(v=>`<div role="option">${esc(amount ? money(v) : v)}</div>`).join('')}</div>
+      </div>`
+    }
+    return `<label>${label}<input name="${key}" value="${esc(value)}" ${attributes}></label>`
   }
   function currency(key,label) {
     const code = data[key] || data.currency || 'KRW'
@@ -156,7 +160,7 @@ function formBody(category, data, items) {
       ${Object.entries(categories).map(([key, name]) =>
         `<option value="${key}" ${key === category ? 'selected' : ''}>${name}</option>`).join('')}
     </select></label>
-    <div class="subgroup">
+    <div class="choice subgroup">
       <label for="subgroup">하위 카테고리</label>
       <input id="subgroup" name="subgroup" value="${esc(data.subgroup ?? '')}" placeholder="입력 또는 선택">
     </div>
@@ -231,18 +235,21 @@ function formBody(category, data, items) {
   </div>`
 }
 
-function wireSubgroup(form, choices) {
-  const input = form.elements.subgroup
-  const box = input.parentElement
-  if (!choices.length) {
-    input.placeholder = '새 분류 입력'
-    return
-  }
-  box.insertAdjacentHTML('beforeend', `
-    <button type="button" aria-label="하위 카테고리 목록" aria-controls="sub-options" aria-expanded="false">⌄</button>
-    <div id="sub-options" role="listbox" aria-label="하위 카테고리" hidden></div>`)
-  const toggle = box.querySelector('button')
+function wireChoice(box) {
+  const input = box.querySelector('input')
   const menu = box.querySelector('[role=listbox]')
+  const choices = Array.from(menu.children, el=>el.textContent)
+  const normalize = input.inputMode === 'decimal'
+    ? value=>value.replaceAll(',','')
+    : value=>value.toLowerCase()
+  const label = box.querySelector('label').textContent
+  menu.setAttribute('aria-label',label)
+  const toggle = document.createElement('button')
+  toggle.type = 'button'
+  toggle.setAttribute('aria-label',label+' 목록')
+  toggle.setAttribute('aria-controls',menu.id)
+  toggle.tabIndex = -1
+  box.append(toggle)
   input.setAttribute('role','combobox')
   input.setAttribute('aria-controls',menu.id)
   input.setAttribute('aria-autocomplete','list')
@@ -250,22 +257,35 @@ function wireSubgroup(form, choices) {
   function show(open, search = '') {
     active = -1
     input.removeAttribute('aria-activedescendant')
-    const options = open ? choices.filter(s => s.toLowerCase().includes(search.trim().toLowerCase())) : []
-    menu.innerHTML = options.map((s,i) => `<div role="option" id="sub-${i}">${esc(s)}</div>`).join('')
+    const query = normalize(search.trim())
+    const options = open ? choices.filter(s => normalize(s).includes(query)) : []
+    menu.innerHTML = options.map((s,i) => `<div role="option" id="${menu.id}-${i}">${esc(s)}</div>`).join('')
     menu.hidden = !options.length
     for (const el of [input,toggle]) el.setAttribute('aria-expanded',String(!menu.hidden))
-    if (!menu.hidden) menu.scrollIntoView({block:'nearest'})
+    if (!menu.hidden) {
+      const bounds = input.closest('section').getBoundingClientRect()
+      const rect = input.getBoundingClientRect()
+      const below = bounds.bottom - rect.bottom
+      menu.classList.toggle('above',below < menu.offsetHeight+8 && rect.top-bounds.top > below)
+      menu.scrollTop = 0
+      menu.scrollIntoView({block:'nearest'})
+    }
   }
   function pick(option) {
     input.value = option.textContent
-    input.focus()
+    input.focus({preventScroll:true})
+    input.dispatchEvent(new Event('change',{bubbles:true}))
     show(false)
   }
   show(false)
   toggle.onmousedown = e => e.preventDefault()
-  toggle.onclick = () => { input.focus(); show(menu.hidden) }
+  toggle.onclick = () => {
+    if (input.disabled) return
+    input.focus({preventScroll:true})
+    show(menu.hidden)
+  }
   input.onclick = () => show(true)
-  input.oninput = () => show(true,input.value)
+  input.addEventListener('input',()=>show(true,input.value))
   menu.onmousedown = e => e.preventDefault()
   menu.onclick = e => { if (e.target.matches('[role=option]')) pick(e.target) }
   box.onfocusout = e => { if (!box.contains(e.relatedTarget)) show(false) }
@@ -281,6 +301,7 @@ function wireSubgroup(form, choices) {
       e.preventDefault()
       if (menu.hidden) show(true)
       const count = menu.children.length
+      if (!count) return
       active = e.key === 'ArrowDown' ? (active+1)%count : (active <= 0 ? count : active)-1
       for (const option of menu.children) option.setAttribute('aria-selected',String(option === menu.children[active]))
       input.setAttribute('aria-activedescendant',menu.children[active].id)
@@ -302,7 +323,7 @@ function wireBoard(form,data) {
     el.manual_count.required = !!typed && (!data.pending_switch_id || typed !== data.switch_name)
     el.manual_count.placeholder = el.manual_count.required ? '예시 67' : '장착 수량 미입력'
   }
-  el.switch_name.oninput = sync
+  el.switch_name.oninput = el.switch_name.onchange = sync
   el.tri.onchange = () => modeInputs.forEach(x => { x.checked = el.tri.checked })
   modeInputs.forEach(x => { x.onchange = sync })
   const sets = all('[name=caps]')
@@ -552,10 +573,23 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
     }
     if (data.category === 'Keyboard') wireBoard(form,data)
     if (data.category === 'Switch') wireKeylab(form)
-    wireSubgroup(form, [...new Set([...db.groups(data.category),
-      ...items.filter(i => i.category === data.category).map(i => i.subgroup)].filter(Boolean))])
+    const groups = new Set([...db.groups(data.category),
+      ...items.filter(i=>i.category===data.category).map(i=>i.subgroup)].filter(Boolean))
+    if (groups.size) {
+      const menu = document.createElement('div')
+      menu.id = 'options-subgroup'
+      menu.role = 'listbox'
+      menu.hidden = true
+      for (const group of groups) {
+        const option = document.createElement('div')
+        option.textContent = group
+        menu.append(option)
+      }
+      el.subgroup.parentElement.append(menu)
+    } else el.subgroup.placeholder = '새 분류 입력'
+    for (const box of section.querySelectorAll('.choice:has([role=listbox])')) wireChoice(box)
     if (data.category === 'Keycaps') {
-      el.quantity.oninput = () => { section.querySelector('.sets span').textContent = el.quantity.value + '세트' }
+      el.quantity.oninput = el.quantity.onchange = () => { section.querySelector('.sets span').textContent = el.quantity.value + '세트' }
       el.quantity.oninvalid = () => { section.querySelector('.sets').open = true }
     }
     wirePrice(el.price)

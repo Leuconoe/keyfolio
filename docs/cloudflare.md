@@ -29,6 +29,12 @@ npx --yes wrangler@4 secret put GITHUB_TOKEN
 - 브라우저에서 Cloudflare 로그인을 승인하세요. 처음 배포할 때 [workers.dev 하위 도메인](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)을 요청하면 지정하고, 출력된 HTTPS 주소를 기록하세요.
 - 마지막 명령이 값을 요청할 때만 새 토큰을 붙여 넣으세요. [Cloudflare Secret](https://developers.cloudflare.com/workers/configuration/secrets/)으로 등록됩니다. 만료 전에 같은 명령으로 교체할 수 있습니다.
 
+### 웹 앱 연결
+
+GitHub Pages 배포와 Worker 배포는 별개입니다. 기존 Worker에 웹 접수 기능을 추가할 때는 `worker` 폴더에서 `node test.mjs`로 검사하고 `npx --yes wrangler@4 deploy`로 배포합니다. 기존 토큰을 다시 입력할 필요는 없습니다.
+
+웹 접수는 `https://leuconoe.github.io`에서 보낸 `/report` 요청을 허용합니다. 데스크톱은 기존처럼 Origin 헤더 없이 접수합니다. 다른 도메인에서 운영한다면 `worker/index.mjs`의 웹 출처, `web/report.js`의 접수 주소와 `web/index.html`의 `connect-src`를 배포 환경에 맞추세요. 웹 앱에서 서버 주소와 토큰을 입력할 필요는 없습니다. 접수 주소는 개발자 도구에서 확인할 수 있고 토큰은 Worker에만 보관합니다.
+
 ## 3. 이슈를 만들지 않고 확인하기
 
 아래 주소를 실제 배포 주소로 바꾸세요. 마지막에 `/`나 `/report`를 붙이지 않습니다.
