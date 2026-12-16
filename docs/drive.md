@@ -25,4 +25,4 @@ Keyfolio는 PC마다 로컬 SQLite 데이터베이스를 사용합니다. Google
 
 - 한 PC에서 작업을 끝내고 백업과 동기화가 완료된 후 다른 PC에서 불러오세요. 두 PC에서 동시에 편집했다면 양쪽 모두 먼저 수동 백업을 만들어 두세요.
 - 사용 중인 `collection.sqlite3` 파일을 동기화 폴더로 옮기지 마세요. 백업 파일만 전송합니다.
-- 이전 데이터를 다시 열려면 Windows 탐색기에 `%LOCALAPPDATA%\KeyboardsManager\backups`를 입력하고 `Keyfolio-before-restore-*.sqlite3` 파일을 확인하세요.
+- 이전 데이터를 다시 열려면 실행 파일 옆 `data\backups` 폴더에서 `Keyfolio-before-restore-*.sqlite3` 파일을 확인하세요.

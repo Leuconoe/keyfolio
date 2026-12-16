@@ -556,8 +556,17 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "Keyfolio · Keyboards Manager",
+        "Keyfolio",
         options,
-        Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)?))),
+        Box::new(|cc| {
+            let app = App::new(&cc.egui_ctx).inspect_err(|e| {
+                rfd::MessageDialog::new()
+                    .set_title("Keyfolio")
+                    .set_level(rfd::MessageLevel::Error)
+                    .set_description(e.to_string())
+                    .show();
+            })?;
+            Ok(Box::new(app))
+        }),
     )
 }

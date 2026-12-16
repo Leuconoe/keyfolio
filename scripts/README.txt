@@ -1,7 +1,10 @@
 Keyfolio · Windows x64
 
 압축을 풀고 keyfolio.exe를 실행하세요. 별도 설치나 회원 가입은 필요 없습니다.
-기존 버전은 먼저 종료하세요. 데이터는 %LOCALAPPDATA%\KeyboardsManager 폴더에 저장됩니다.
+쓰기 가능한 폴더에서 실행하세요. 소장품, 사진과 설정은 keyfolio.exe 옆 data\collection.sqlite3에 저장됩니다.
+다른 PC로 옮길 때는 앱을 종료하고 data 폴더까지 복사하세요. 업데이트할 때는 data 폴더를 유지하세요.
+v0.2.3 이하에서 이전할 때는 기존 앱 종료 후 %LOCALAPPDATA%\KeyboardsManager 폴더를 복사해 새 실행 파일 옆에 data라는 이름으로 두세요. 이미 data 폴더가 있다면 덮어쓰지 마세요.
+다른 사람에게는 개인 data 폴더가 들어 있지 않은 배포 ZIP만 전달하세요.
 
 • 첫 실행 안내에서 언어, 닉네임과 통화를 고르거나 건너뛰세요. 설정에서 다시 볼 수 있습니다.
 • 소장품 등록에서 카테고리를 고르고 품목명을 입력하세요.
