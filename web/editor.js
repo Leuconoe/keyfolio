@@ -1,4 +1,5 @@
 import { categories, escapeHTML as esc, money } from './shared.js'
+import { filterSpec, specKeywords } from './search.js'
 import { mounts, tuning, plates } from './options.js'
 
 const fields = {
@@ -113,16 +114,16 @@ function partList(items, item) {
     const used = caps ? part.cap_links.length : Object.values(part.mounted).reduce((n, v) => n + v, 0)
     const max = part.quantity - used + (caps ? Number(!!linked) : qty)
     const name = esc([part.maker, part.name].filter(Boolean).join(' '))
-    return `<div class="part">
+    return `<div class="part" data-search="${esc(specKeywords(part))}">
       <label class="check"><input type="checkbox" name="${caps ? 'caps' : 'part'}" value="${part.id}"
         ${part.category === 'Switch' ? 'data-switch' : ''}
         ${linked ? 'checked' : ''} ${max < 1 ? 'disabled' : ''}>
-        <span>${name} <small class="muted">${categories[part.category]} · #${part.id} · 최대 ${max}개</small></span>
+        <span>${name} <small class="muted">${categories[part.category]} ${esc(filterSpec(part))} · #${part.id} · 최대 ${max}개</small></span>
       </label>
       ${caps ? '' : `<input aria-label="${name} 장착 수량" type="number" name="qty-${part.id}" min="1" max="${max}" value="${qty || 1}" required ${linked ? '' : 'disabled'}>`}
     </div>`
   })
-  return `<input type="search" name="filter" aria-label="부품 검색" placeholder="이름, 제조사, 분류로 부품 검색">
+  return `<input type="search" name="filter" aria-label="부품 검색" placeholder="이름, 제조사, 타입으로 부품 검색">
     ${rows.join('')}<p class="muted" id="no-parts" hidden>검색 결과가 없습니다.</p>`
 }
 
@@ -304,7 +305,10 @@ function wireBoard(form) {
   el.filter.oninput = () => {
     const query = el.filter.value.trim().toLowerCase()
     const parts = all('.part')
-    for (const row of parts) row.hidden = !row.textContent.toLowerCase().includes(query)
+    for (const row of parts) {
+      const words = row.textContent.toLowerCase()+' '+row.dataset.search
+      row.hidden = !query.split(/\s+/).every(term=>words.includes(term))
+    }
     form.querySelector('#no-parts').hidden = parts.some(row => !row.hidden)
   }
 }

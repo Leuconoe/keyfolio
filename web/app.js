@@ -1,11 +1,13 @@
 import { openCollection } from './db.js'
 import { categories, money, escapeHTML as esc } from './shared.js'
 import { edit } from './editor.js'
+import { filterSpec, specKeywords } from './search.js'
 import { share } from './share.js'
 
 const $ = selector => document.querySelector(selector)
 const dialog = $('dialog')
 const search = $('#search')
+const specFilter = $('#spec-filter')
 const group = $('#group')
 const view = $('#view')
 const byId = new Map()
@@ -66,6 +68,12 @@ function refresh() {
   if (page !== 'home') updateGroups()
 }
 function updateGroups() {
+  const spec = specFilter.value
+  const choices = [...new Set(items.filter(i=>i.category===category).map(filterSpec).filter(Boolean))].sort()
+  const label = category==='Keyboard' ? '모든 배열' : '모든 스위치 타입'
+  specFilter.replaceChildren(new Option(label,''), ...choices.map(value=>new Option(value,value)))
+  specFilter.hidden = !choices.length
+  if (choices.includes(spec)) specFilter.value = spec
   const current = group.value
   const groups = category ? db.groups(category) : []
   group.replaceChildren(new Option('모든 하위 분류', ''), ...groups.map(s => new Option(s, s)))
@@ -78,7 +86,7 @@ function route() {
   const [dest,key] = location.hash.slice(1).split('/')
   const next = ['list','purchases'].includes(dest) ? dest : 'home'
   if (next !== page) search.value = ''
-  group.value = ''
+  group.value = specFilter.value = ''
   page = next
   category = page === 'list' && Object.hasOwn(categories, key) ? key : ''
   for (const a of document.querySelectorAll('nav a')) {
@@ -117,9 +125,11 @@ function render() {
   const purchasing = page === 'purchases'
   const found = items.filter(item => {
     if ((category && item.category !== category) || (purchasing && item.price == null && !item.purchase_date) ||
-        (group.value && item.subgroup !== group.value)) return false
+        (group.value && item.subgroup !== group.value) ||
+        (specFilter.value && filterSpec(item) !== specFilter.value)) return false
+    if (!terms[0]) return true
     const words = [categories[item.category], ...Object.values(item), ...specs(item).flat(),
-      ...links(item).map(([other]) => name(other))].join(' ').toLowerCase()
+      specKeywords(item), ...links(item).flatMap(([other]) => [name(other),specKeywords(other)])].join(' ').toLowerCase()
     return terms.every(word => words.includes(word))
   })
   let summary = `${found.length}개 품목`
@@ -141,7 +151,7 @@ function render() {
   clearPhotos()
   root.className = view.value
   if (!found.length) {
-    const filtered = search.value || group.value
+    const filtered = search.value || group.value || specFilter.value
     root.innerHTML = `<div class="empty"><h3>${filtered ? '검색 결과가 없습니다.' :
       purchasing ? '구매일자나 구매가를 입력한 품목이 없습니다.' : '아직 등록한 품목이 없습니다.'}</h3>
       ${filtered ? '<button id="reset">검색 초기화</button>' :
@@ -346,7 +356,7 @@ function storage() {
     try {
       await db.replace(new Uint8Array(await file.arrayBuffer()))
       dialog.close()
-      search.value = group.value = ''
+      search.value = group.value = specFilter.value = ''
       refresh()
       notify(`${items.length}개 품목을 가져왔습니다.`)
     } catch (e) { error.textContent = e.message }
@@ -383,7 +393,7 @@ async function start() {
   route()
   $('#main').hidden = false
   $('#loading').hidden = true
-  group.onchange = search.oninput = render
+  specFilter.onchange = group.onchange = search.oninput = render
   view.onchange = () => {
     try { localStorage.setItem('keyfolio-view',view.value) } catch {}
     render()
@@ -406,7 +416,7 @@ async function start() {
       dialog.close()
       detail(+button.dataset.id)
     }
-    if (button.id === 'reset') { search.value = group.value = ''; render() }
+    if (button.id === 'reset') { search.value = group.value = specFilter.value = ''; render() }
   })
 }
 // 지연 로드한 SQLite 스크립트가 준비된 뒤 초기화한다.

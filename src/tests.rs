@@ -2,6 +2,30 @@ use super::*;
 use model::parse_price;
 
 #[test]
+fn search_layout_and_switch_type_by_alias() {
+    let mut board = Item::new(Category::Keyboard);
+    board.spec = "87".into();
+    board.maker = "VGN".into();
+    for q in ["87키", "87 key", "VGN TKL", "텐키리스", "배열 87"] {
+        assert!(board.matches(q), "{q}");
+    }
+    assert!(!board.matches("풀배열"));
+    board.spec.clear();
+    board.extra.push(("배열".into(), "Alice".into()));
+    assert!(board.matches("앨리스"));
+    let mut sw = Item::new(Category::Switch);
+    sw.spec = "Silent Linear / 윤활".into();
+    assert_eq!(sw.filter_spec(), "Silent Linear");
+    assert!(sw.matches("저소음 리니어"));
+    assert!(!sw.matches("택타일"));
+    sw.spec.clear();
+    sw.subgroup = "택타일".into();
+    assert!(sw.matches("Tactile"));
+    sw.extra.push(("스위치 타입".into(), "Clicky".into()));
+    assert!(sw.matches("클리키"));
+}
+
+#[test]
 fn every_category_keeps_its_cover_and_gallery() {
     let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
     let ctx = Context::default();

@@ -11,6 +11,7 @@ on:
       - src/schema.sql
       - src/options.rs
       - src/model.rs
+      - src/search_terms.txt
       - src/sheet_plan.rs
       - src/share_format.rs
       - src/snapshot.rs

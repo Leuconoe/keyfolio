@@ -55,6 +55,7 @@ struct App {
     photos: HashMap<i64, Option<TextureHandle>>,
     query: String,
     subgroup: String,
+    spec_filter: String,
     focus: bool,
     error: String,
 }
@@ -114,6 +115,7 @@ impl App {
             photos: HashMap::new(),
             query: String::new(),
             subgroup: String::new(),
+            spec_filter: String::new(),
             focus: false,
             error,
         })
@@ -141,6 +143,7 @@ impl App {
             return;
         }
         self.subgroup.clear();
+        self.spec_filter.clear();
         self.query.clear();
         self.focus = matches!(action, Action::Search);
         match action {
@@ -179,7 +182,7 @@ impl App {
                     ui,
                     TextEdit::singleline(&mut self.query)
                         .desired_width(245.)
-                        .hint_text(tr("이름, 제조사, 보관 위치 검색"))
+                        .hint_text(tr("이름, 제조사, 배열, 타입 검색"))
                         .margin(Margin::symmetric(10, 8)),
                 );
                 if self.focus {
@@ -198,9 +201,53 @@ impl App {
                     {
                         self.page = Page::List(value);
                         self.subgroup.clear();
+                        self.spec_filter.clear();
                     }
                 }
             });
+            if let Some(c @ (Category::Keyboard | Category::Switch)) = cat {
+                let choices: BTreeMap<_, _> = self
+                    .items
+                    .iter()
+                    .filter(|i| i.category == c)
+                    .map(|i| (i.filter_spec(), i))
+                    .filter(|(s, _)| !s.is_empty())
+                    .collect();
+                if !choices.contains_key(self.spec_filter.as_str()) {
+                    self.spec_filter.clear();
+                }
+                if !choices.is_empty() {
+                    let all = tr(if c == Category::Keyboard {
+                        "모든 배열"
+                    } else {
+                        "모든 스위치 타입"
+                    });
+                    ComboBox::from_id_salt(("spec-filter", c as u8))
+                        .width(200.)
+                        .truncate()
+                        .selected_text(if self.spec_filter.is_empty() {
+                            all
+                        } else {
+                            self.spec_filter.as_str()
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.spec_filter, String::new(), all);
+                            let q = editor::filter_box(ui);
+                            for (option, item) in choices {
+                                if q.is_empty()
+                                    || item.spec_keywords().contains(&q)
+                                    || option.to_lowercase().contains(&q)
+                                {
+                                    ui.selectable_value(
+                                        &mut self.spec_filter,
+                                        option.to_owned(),
+                                        option,
+                                    );
+                                }
+                            }
+                        });
+                }
+            }
             if let Some(cat) = cat
                 && self.groups.iter().any(|(c, _)| *c == cat)
             {
@@ -221,6 +268,7 @@ impl App {
                 cat.is_none_or(|c| i.category == c)
                     && (!purchases || i.price.is_some() || !i.purchase_date.is_empty())
                     && (self.subgroup.is_empty() || self.subgroup == i.subgroup)
+                    && (self.spec_filter.is_empty() || self.spec_filter == i.filter_spec())
                     && (i.matches(&self.query)
                         || tr(i.category.label()).to_lowercase().contains(&query)
                         || i.cap_links.iter().any(|id| index[id].matches(&self.query))
@@ -263,17 +311,21 @@ impl App {
                 let (rect, _) = ui.allocate_exact_size(vec2(160., 144.), Sense::hover());
                 self.art
                     .icon(ui.painter(), cat.unwrap_or_default(), rect.center(), 160.);
-                ui.heading(if !self.query.is_empty() || !self.subgroup.is_empty() {
+                let filtering = !self.query.is_empty()
+                    || !self.subgroup.is_empty()
+                    || !self.spec_filter.is_empty();
+                ui.heading(if filtering {
                     tr("검색 결과가 없습니다")
                 } else if purchases {
                     tr("구매일자나 구매가를 입력한 품목이 없습니다")
                 } else {
                     tr("아직 등록된 소장품이 없습니다")
                 });
-                if !self.query.is_empty() || !self.subgroup.is_empty() {
+                if filtering {
                     if ui.button(tr("필터 초기화")).clicked() {
                         self.query.clear();
                         self.subgroup.clear();
+                        self.spec_filter.clear();
                     }
                 } else if ui.add(editor::primary(tr("+ 소장품 등록"))).clicked() {
                     self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
@@ -515,6 +567,7 @@ impl App {
                         self.page = Page::List(Some(cat));
                         self.query.clear();
                         self.subgroup.clear();
+                        self.spec_filter.clear();
                     }
                 }
             }

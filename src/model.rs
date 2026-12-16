@@ -136,8 +136,79 @@ impl Item {
         }
     }
 
+    pub fn filter_spec(&self) -> &str {
+        let value = self.spec.trim();
+        let extra = |labels: &[&str]| {
+            self.extra.iter().find_map(|(key, v)| {
+                (labels.iter().any(|s| key.trim().eq_ignore_ascii_case(s)) && !v.trim().is_empty())
+                    .then_some(v.trim())
+            })
+        };
+        match self.category {
+            Category::Keyboard if value.is_empty() => {
+                extra(&["배열", "레이아웃", "layout"]).unwrap_or("")
+            }
+            Category::Keyboard => value,
+            Category::Switch => extra(&["타입", "스위치 타입", "type", "switch type"])
+                .unwrap_or_else(|| {
+                    let kind = value.split('/').next().unwrap_or("").trim();
+                    if kind.is_empty() {
+                        self.subgroup.trim()
+                    } else {
+                        kind
+                    }
+                }),
+            _ => "",
+        }
+    }
+
+    pub fn spec_keywords(&self) -> String {
+        let mut value = self.filter_spec().to_lowercase().replace([' ', '-'], "");
+        if value.is_empty() {
+            return value;
+        }
+        let category = match self.category {
+            Category::Keyboard => {
+                let number = value
+                    .trim_end_matches("keys")
+                    .trim_end_matches("key")
+                    .trim_end_matches('키');
+                if let Ok(n @ 1..=999) = number.parse::<u16>() {
+                    value.push_str(&format!(" {n}키 {n}keys"));
+                    match n {
+                        87 | 88 => value.push_str(" tkl"),
+                        104 | 105 => value.push_str(" fullsize"),
+                        _ => {}
+                    }
+                }
+                value.push_str(" 배열 layout");
+                "Keyboard"
+            }
+            Category::Switch => {
+                value.push_str(" 타입 type");
+                "Switch"
+            }
+            _ => return String::new(),
+        };
+        for line in include_str!("search_terms.txt").lines() {
+            let Some((cat, terms)) = line.split_once('|') else {
+                continue;
+            };
+            if cat == category && terms.split('|').any(|term| value.contains(term)) {
+                value.push(' ');
+                value.push_str(terms);
+            }
+        }
+        value
+    }
+
     pub fn matches(&self, query: &str) -> bool {
+        if query.trim().is_empty() {
+            return true;
+        }
+        let keywords = self.spec_keywords();
         let fields = [
+            keywords.as_str(),
             self.category.label(),
             &self.name,
             &self.maker,
