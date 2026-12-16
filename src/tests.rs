@@ -2,6 +2,91 @@ use super::*;
 use model::parse_price;
 
 #[test]
+fn purchase_totals_exclude_full_price_until_sale_is_cancelled() {
+    let mut board = Item::new(Category::Keyboard);
+    board.price = parse_price("150000").unwrap();
+    let mut rest = Item::new(Category::Switch);
+    rest.price = parse_price("350000").unwrap();
+    let sum = |b: &Item| money(purchase_totals(&[b, &rest])["KRW"]);
+    assert_eq!(sum(&board), "500,000");
+    board.disposal_price = parse_price("100000").unwrap();
+    assert_eq!(sum(&board), "350,000");
+    board.disposal_currency = "USD".into();
+    board.disposal_price = Some(0);
+    assert_eq!(sum(&board), "350,000");
+    assert_eq!(purchase_totals(&[&board])["KRW"], 0);
+    board.disposal_price = None;
+    assert_eq!(sum(&board), "500,000");
+}
+
+#[test]
+fn disposal_debits_only_installed_parts_once_and_restores_them() {
+    let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let mut make = |category, name: &str, quantity| {
+        let mut part = Item::new(category);
+        part.quantity = quantity;
+        part.name = name.into();
+        db.save(&part, None).unwrap()
+    };
+    let sw = make(Category::Switch, "리니어", 90);
+    let caps = make(Category::Keycaps, "PBT", 1);
+    let pad = make(Category::Accessory, "폼", 2);
+    let mut board = Item::new(Category::Keyboard);
+    board.name = "65".into();
+    board.mounted.insert(sw, 67);
+    board.mounted.insert(pad, 1);
+    board.cap_links.insert(caps);
+    board.price = Some(500000);
+    let id = db.save(&board, None).unwrap();
+    let mut other = Item::new(Category::Keyboard);
+    other.name = "매크로".into();
+    other.mounted.insert(sw, 10);
+    let other_id = db.save(&other, None).unwrap();
+    let get = |db: &Store, id| {
+        db.load()
+            .unwrap()
+            .into_iter()
+            .find(|i| i.id == Some(id))
+            .unwrap()
+    };
+    let mut attached = get(&db, sw);
+    attached.disposal_price = Some(0);
+    assert!(db.save(&attached, None).is_err());
+    board.id = Some(id);
+    board.disposal_price = Some(0);
+    board.disposal_currency = "USD".into();
+    db.save(&board, None).unwrap();
+    let mut sold = get(&db, id);
+    assert!(sold.disposed() && sold.mounted.is_empty() && sold.cap_links.is_empty());
+    assert_eq!(sold.price, Some(500000));
+    assert_eq!(get(&db, sw).quantity, 23);
+    assert_eq!(get(&db, sw).remaining(), 13);
+    assert_eq!(get(&db, other_id).mounted[&sw], 10);
+    assert_eq!(get(&db, caps).quantity, 0);
+    assert_eq!(get(&db, pad).quantity, 1);
+    assert!(db.delete(caps).is_err());
+    sold.disposal_price = Some(150000);
+    db.save(&sold, None).unwrap();
+    assert_eq!(get(&db, sw).quantity, 23);
+    let mut block = get(&db, caps);
+    block.disposal_price = Some(1);
+    db.save(&block, None).unwrap();
+    sold.disposal_price = None;
+    assert!(db.save(&sold, None).is_err());
+    assert_eq!(get(&db, sw).quantity, 23);
+    assert!(get(&db, id).disposed());
+    block.disposal_price = None;
+    db.save(&block, None).unwrap();
+    db.save(&sold, None).unwrap();
+    assert_eq!(get(&db, sw).quantity, 90);
+    assert_eq!(get(&db, id).mounted, board.mounted);
+    assert_eq!(get(&db, id).cap_links, board.cap_links);
+    assert_eq!(get(&db, caps).quantity, 1);
+    assert_eq!(get(&db, pad).quantity, 2);
+    assert_eq!(db.history(id).unwrap().len(), 3);
+}
+
+#[test]
 fn search_layout_and_switch_type_by_alias() {
     let mut board = Item::new(Category::Keyboard);
     board.spec = "87".into();

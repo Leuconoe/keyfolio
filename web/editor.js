@@ -15,10 +15,10 @@ const currencies = ['KRW', 'USD', 'CNY', 'JPY', 'EUR', 'GBP', 'TWD', 'HKD']
 function priceUnits(text) {
   if (!text) return null
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,4})?$/.test(text))
-    throw new Error('구매 금액은 0 이상, 소수점 아래 네 자리까지 입력해 주세요.')
+    throw new Error('금액은 0 이상, 소수점 아래 네 자리까지 입력해 주세요.')
   const [whole, fraction = ''] = text.replaceAll(',', '').split('.')
   const amount = Number(whole + fraction.padEnd(4, '0'))
-  if (!Number.isSafeInteger(amount)) throw new Error('구매 금액이 너무 큽니다.')
+  if (!Number.isSafeInteger(amount)) throw new Error('금액이 너무 큽니다.')
   return amount
 }
 
@@ -105,7 +105,8 @@ async function compress(file) {
 }
 
 function partList(items, item) {
-  const parts = items.filter(x => ['Switch', 'Accessory', 'Keycaps'].includes(x.category))
+  if (item.disposal_price!=null) return '<p>처분을 취소한 뒤 장착할 수 있습니다.</p>'
+  const parts = items.filter(x => x.disposal_price==null && x.quantity>0 && ['Switch', 'Accessory', 'Keycaps'].includes(x.category))
   if (!parts.length) return '<p class="muted">스위치, 키캡 세트, 액세서리를 먼저 등록하면 여기에서 연결할 수 있습니다.</p>'
   const rows = parts.map(part => {
     const caps = part.category === 'Keycaps'
@@ -135,9 +136,10 @@ function formBody(category, data, items) {
   function field(key, label, choices = [], attributes = '') {
     const options = [...new Set([...choices, ...same.map(x => x[key])].filter(Boolean))]
     const list = options.length ? `list="options-${key}"` : ''
-    const value = key === 'price' && data.price != null ? money(data.price) : data[key] ?? ''
+    const amount = key==='price' || key==='disposal_price'
+    const value = amount && data[key]!=null ? money(data[key]) : data[key] ?? (key==='disposal_currency' ? data.currency : '')
     return `<label>${label}<input name="${key}" value="${esc(String(value))}" ${list} ${attributes}>
-      <datalist id="options-${key}">${options.map(v => `<option value="${esc(String(key === 'price' ? money(v) : v))}"></option>`).join('')}</datalist>
+      <datalist id="options-${key}">${options.map(v => `<option value="${esc(String(amount ? money(v) : v))}"></option>`).join('')}</datalist>
     </label>`
   }
   return `<div class="fields">
@@ -153,8 +155,8 @@ function formBody(category, data, items) {
     ${field('maker', category === 'Artisan' ? '제작자' : '제조사')}
     ${category === 'Keycaps' ? `<details class="sets" ${data.quantity > 1 ? 'open' : ''}>
       <summary>보유 수량 <span>${Number(data.quantity)}세트</span></summary>
-      ${field('quantity','세트 수', [], 'type="number" min="1" max="999999" required')}
-    </details>` : !board ? field('quantity', '보유 수량', [], 'type="number" min="1" max="999999" required') :
+      ${field('quantity','세트 수', [], 'type="number" min="0" max="999999" required')}
+    </details>` : !board ? field('quantity', '보유 수량', [], `type="number" min="${category==='Artisan'?1:0}" max="999999" required`) :
       '<label class="check wide"><input type="checkbox" name="custom" ' + (data.custom ? 'checked' : '') + '>커스텀 키보드</label>'}
     ${field('location', category === 'Artisan' ? '보관함 / 장착 위치' : '보관 위치')}
   </div>
@@ -206,6 +208,8 @@ function formBody(category, data, items) {
     ${field('currency', '통화', currencies, 'required maxlength="3" pattern="[a-zA-Z]{3}" title="영문 세 글자"')}
     ${field('seller', '구매처')}
     <label>구매일자<input type="date" name="purchase_date" value="${esc(data.purchase_date)}" min="0001-01-01" max="9999-12-31"></label>
+    ${field('disposal_price','처분 금액',[],'inputmode="decimal" placeholder="입력하면 처분중으로 표시"')}
+    ${field('disposal_currency','처분 통화',currencies,'maxlength="3" pattern="[a-zA-Z]{3}" title="영문 세 글자"')}
     <label class="wide">메모<textarea name="notes" rows="3">${esc(data.notes ?? '')}</textarea></label>
   </div>`
 }
@@ -328,11 +332,13 @@ function readData(form, data) {
   const text = name => form.elements[name].value.trim()
   const next = { ...data }
   for (const input of form.querySelectorAll('input[type=text],input:not([type]),textarea')) {
-    if (!input.name || ['keylab', 'price'].includes(input.name)) continue
+    if (!input.name || ['keylab', 'price', 'disposal_price'].includes(input.name)) continue
     next[input.name] = input.disabled ? '' : input.value.trim()
   }
   next.currency = text('currency').toUpperCase()
   next.price = priceUnits(text('price'))
+  next.disposal_price = priceUnits(text('disposal_price'))
+  next.disposal_currency = text('disposal_currency').toUpperCase() || next.currency
   next.purchase_date = text('purchase_date')
   next.quantity = data.category === 'Keyboard' ? 1 : Number(text('quantity'))
   next.extra = Array.from(form.querySelectorAll('.extra'), row =>
@@ -383,6 +389,24 @@ function wireKeylab(form) {
     event.stopPropagation()
     fill(parsed)
   }
+}
+
+function confirmDisposal(old,draft,items) {
+  const selling=draft.disposal_price!=null
+  if (selling === (old?.disposal_price!=null)) return true
+  const pairs = selling ? [
+    ...Object.entries(draft.mounted??{}).map(([key,n])=>[+key,-n]),
+    ...(draft.cap_links??[]).map(key=>[key,-1]),
+  ] : old.disposal_parts??[]
+  if (pairs.length && draft.category!=='Keyboard') throw new Error('장착 중인 부품은 먼저 키보드에서 분리해 주세요.')
+  const lines = [draft.name, selling ? '처분중 · '+money(draft.disposal_price)+' '+draft.disposal_currency : '보유중']
+  if (pairs.length) lines.push(selling ? '장착 연결을 해제하고 아래 수량으로 재고를 변경합니다.' : '처분 전 재고와 장착 연결을 복구합니다.')
+  for (const [id,n] of pairs) {
+    const part=items.find(i=>i.id===id)
+    if (!part || part.disposal_price!=null) throw new Error('처분된 부품의 상태를 먼저 확인해 주세요.')
+    lines.push(`${part.name} (#${id})  ${part.quantity} → ${part.quantity+n}`)
+  }
+  return window.confirm([...lines,'저장할까요?'].join('\n'))
 }
 
 export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
@@ -492,6 +516,7 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
       el.quantity.oninvalid = () => { section.querySelector('.sets').open = true }
     }
     wirePrice(el.price)
+    wirePrice(el.disposal_price)
     showPhotos()
     const drop = section.querySelector('.photo-add')
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('dragging') }
@@ -508,9 +533,11 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
     el.category.onchange = () => {
       data = { category: el.category.value, quantity: el.quantity?.value || 1 }
       for (const key of ['name', 'maker', 'location', 'seller', 'currency', 'notes', 'purchase_date']) data[key] = el[key].value
-      const price = el.price.value
+      const price = el.price.value, disposal = el.disposal_price.value
+      data.disposal_currency=el.disposal_currency.value
       render()
       el.price.value = price
+      el.disposal_price.value = disposal
       el.name.focus()
     }
   }
@@ -521,6 +548,7 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
     try {
       const draft = readData(form, data)
       error.textContent = ''
+      if (!confirmDisposal(item,draft,items)) return
       pending(true)
       id = await db.save(draft, photos)
     } catch (e) {

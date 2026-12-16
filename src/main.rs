@@ -42,6 +42,19 @@ enum Page {
     Purchases,
 }
 
+fn purchase_totals<'a>(items: &[&'a Item]) -> BTreeMap<&'a str, i128> {
+    let mut totals = BTreeMap::new();
+    for item in items {
+        if let Some(price) = item.price {
+            let total = totals.entry(item.currency.as_str()).or_default();
+            if !item.disposed() {
+                *total += i128::from(price);
+            }
+        }
+    }
+    totals
+}
+
 struct App {
     restart: std::sync::mpsc::Sender<update::Staged>,
     settings: settings::Settings,
@@ -56,6 +69,7 @@ struct App {
     query: String,
     subgroup: String,
     spec_filter: String,
+    disposal_filter: Option<bool>,
     focus: bool,
     error: String,
 }
@@ -116,6 +130,7 @@ impl App {
             query: String::new(),
             subgroup: String::new(),
             spec_filter: String::new(),
+            disposal_filter: None,
             focus: false,
             error,
         })
@@ -144,6 +159,7 @@ impl App {
         }
         self.subgroup.clear();
         self.spec_filter.clear();
+        self.disposal_filter = None;
         self.query.clear();
         self.focus = matches!(action, Action::Search);
         match action {
@@ -192,6 +208,12 @@ impl App {
             });
         });
         ui.add_space(10.);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("보유 상태"));
+            ui.selectable_value(&mut self.disposal_filter, None, tr("전체"));
+            ui.selectable_value(&mut self.disposal_filter, Some(false), tr("보유중"));
+            ui.selectable_value(&mut self.disposal_filter, Some(true), tr("처분중"));
+        });
         if !purchases {
             ui.horizontal_wrapped(|ui| {
                 for value in std::iter::once(None).chain(Category::ALL.map(Some)) {
@@ -266,7 +288,13 @@ impl App {
             .iter()
             .filter(|i| {
                 cat.is_none_or(|c| i.category == c)
-                    && (!purchases || i.price.is_some() || !i.purchase_date.is_empty())
+                    && self
+                        .disposal_filter
+                        .is_none_or(|state| state == i.disposed())
+                    && (!purchases
+                        || i.price.is_some()
+                        || i.disposed()
+                        || !i.purchase_date.is_empty())
                     && (self.subgroup.is_empty() || self.subgroup == i.subgroup)
                     && (self.spec_filter.is_empty() || self.spec_filter == i.filter_spec())
                     && (i.matches(&self.query)
@@ -284,13 +312,11 @@ impl App {
             filtered.sort_by(|a, b| b.purchase_date.cmp(&a.purchase_date));
         }
         if purchases && !self.pref.hide_purchase_totals {
-            let mut totals = BTreeMap::<&str, i128>::new();
-            for item in &filtered {
-                if let Some(price) = item.price {
-                    *totals.entry(&item.currency).or_default() += i128::from(price);
-                }
-            }
+            let totals = purchase_totals(&filtered);
             ui.horizontal_wrapped(|ui| {
+                if !totals.is_empty() {
+                    ui.label(tr("보유 품목 구매가 합계"));
+                }
                 for (code, total) in totals {
                     ui.label(
                         RichText::new(format!("{code} {}   ", money(total)))
@@ -313,16 +339,18 @@ impl App {
                     .icon(ui.painter(), cat.unwrap_or_default(), rect.center(), 160.);
                 let filtering = !self.query.is_empty()
                     || !self.subgroup.is_empty()
-                    || !self.spec_filter.is_empty();
+                    || !self.spec_filter.is_empty()
+                    || self.disposal_filter.is_some();
                 ui.heading(if filtering {
                     tr("검색 결과가 없습니다")
                 } else if purchases {
-                    tr("구매일자나 구매가를 입력한 품목이 없습니다")
+                    tr("구매 또는 처분 내역이 없습니다")
                 } else {
                     tr("아직 등록된 소장품이 없습니다")
                 });
                 if filtering {
                     if ui.button(tr("필터 초기화")).clicked() {
+                        self.disposal_filter = None;
                         self.query.clear();
                         self.subgroup.clear();
                         self.spec_filter.clear();
@@ -384,6 +412,9 @@ impl App {
                                             selected = Some(views::Open::View(item.clone()));
                                         }
                                         ui.colored_label(VIOLET, tr(item.category.label()));
+                                        if item.disposed() {
+                                            ui.colored_label(Color32::DARK_RED, tr("처분중"));
+                                        }
                                         if !item.subgroup.is_empty() {
                                             ui.colored_label(VIOLET, &item.subgroup);
                                         }
@@ -461,6 +492,14 @@ impl App {
                                     }
                                     if ui.button(tr("보기")).clicked() {
                                         selected = Some(views::Open::View(item.clone()));
+                                    }
+                                    if let Some(price) = item.disposal_price {
+                                        ui.label(format!(
+                                            "{} {} {}",
+                                            tr("처분 금액"),
+                                            item.disposal_code(),
+                                            money(price.into())
+                                        ));
                                     }
                                     if let Some(price) = item.price {
                                         ui.label(format!(
@@ -564,6 +603,7 @@ impl App {
                 if !matches!(result, Outcome::Cancel) {
                     self.reload();
                     if id.is_none() {
+                        self.disposal_filter = None;
                         self.page = Page::List(Some(cat));
                         self.query.clear();
                         self.subgroup.clear();

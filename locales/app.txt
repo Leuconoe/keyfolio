@@ -40,10 +40,24 @@ Drive 동기화 보류|Drive sync paused|Drive 同步已暂停|Drive 同步已�
 전체|All|全部|全部|Todos
 모든 하위 분류|All subcategories|全部子类别|所有子類別|Todas as subcategorias
 이름, 제조사, 배열, 타입 검색|Name, maker, layout or type|名称、厂商、配列或类型|名稱、廠商、配列或類型|Nome, fabricante, layout ou tipo
+보유 상태|Inventory status|持有状态|持有狀態|Estado da coleção
+보유중|Owned|持有中|持有中|Em posse
+처분중|For sale|出售中|出售中|À venda
+처분 상태 변경|Change sale status|更改出售状态|變更出售狀態|Alterar estado de venda
+처분 금액|Sale price|出售金额|出售金額|Preço de venda
+처분 금액은 0원 이상이어야 합니다.|Sale price cannot be negative.|出售金额不能为负数。|出售金額不得為負數。|O preço de venda não pode ser negativo.
+금액을 입력하면 처분중으로 표시됩니다.|Enter a price to mark this item for sale.|输入金额后将标记为出售中。|輸入金額後會標記為出售中。|Informe um valor para marcar o item como à venda.
+처분을 취소한 뒤 장착할 수 있습니다.|Cancel the sale before installing parts.|取消出售后才能安装。|取消出售後才能安裝。|Cancele a venda antes de instalar peças.
+장착 중인 부품은 먼저 키보드에서 분리해 주세요.|Unlink installed parts from the keyboard first.|请先从键盘上移除已安装的零件。|請先從鍵盤移除已安裝的零件。|Primeiro, desvincule as peças do teclado.
+장착 연결을 해제하고 아래 수량으로 재고를 변경합니다.|Installed parts will be unlinked and stock adjusted as shown.|将解除安装关联并按下列数量调整库存。|將解除安裝關聯並依下列數量調整庫存。|As peças serão desvinculadas e o estoque será ajustado conforme indicado.
+처분 전 재고와 장착 연결을 복구합니다.|Restore deducted stock and reconnect the parts.|恢复扣除的库存及安装关联。|恢復扣除的庫存及安裝關聯。|Restaurar o estoque descontado e os vínculos das peças.
+처분된 부품의 상태를 먼저 확인해 주세요.|Check the sale status of the parts first.|请先检查零件的出售状态。|請先檢查零件的出售狀態。|Verifique primeiro o estado de venda das peças.
+처분 취소에 필요한 부품은 삭제할 수 없습니다.|This part is needed to undo a sale and cannot be deleted.|无法删除取消出售所需的零件。|無法刪除取消出售所需的零件。|Não é possível excluir uma peça necessária para cancelar uma venda.
 모든 배열|All layouts|全部配列|所有配列|Todos os layouts
 모든 스위치 타입|All switch types|全部轴体类型|所有軸體類型|Todos os tipos de switch
 검색 결과가 없습니다|No matching items|没有匹配项|找不到符合的項目|Nenhum resultado
-구매일자나 구매가를 입력한 품목이 없습니다|No items with a purchase date or price|暂无已填写购买日期或价格的藏品|沒有填寫購買日期或價格的收藏|Nenhum item com data ou preço de compra
+구매 또는 처분 내역이 없습니다|No purchases or sales yet|暂无购买或出售记录|尚無購買或出售紀錄|Nenhuma compra ou venda registrada
+보유 품목 구매가 합계|Total paid for owned items|持有物品购买总额|持有物品購買總額|Total pago pelos itens em posse
 아직 등록된 소장품이 없습니다|Your collection is empty|还没有藏品|尚無收藏|Sua coleção está vazia
 필터 초기화|Clear filters|清除筛选|清除篩選|Limpar filtros
 총 보유 {total}개 · 장착 {used}개 · 잔여 {left}개|Total {total} · Mounted {used} · Available {left}|持有 {total} · 已装 {used} · 剩余 {left}|持有 {total} · 已裝 {used} · 剩餘 {left}|Total {total} · Em uso {used} · Livres {left}

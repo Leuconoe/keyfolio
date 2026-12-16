@@ -14,6 +14,42 @@ const images = [Uint8Array.of(0xff, 0xd8, 0xff), Uint8Array.of(1, 2, 3)];
 
 test.beforeEach(() => { globalThis.indexedDB = new IDBFactory(); });
 
+test('처분 확인 후 연결분만 한 번 차감하고 취소 시 재고와 장착을 함께 복구한다', async () => {
+  const db=await open()
+  const sw=await db.save(item('Switch','리니어',90))
+  const caps=await db.save(item('Keycaps','PBT'))
+  const foam=await db.save(item('Accessory','폼',2))
+  const id=await db.save({...board,price:50000,mounted:{[sw]:67,[foam]:1},cap_links:[caps]})
+  await db.save({...board,name:'다른 키보드',mounted:{[sw]:10}})
+  const get=id=>db.items().find(i=>i.id===id)
+  await assert.rejects(db.save({...get(sw),disposal_price:100}),/분리/)
+  await db.save({...get(id),disposal_price:0,disposal_currency:'USD'})
+  assert.equal(get(sw).quantity,23)
+  assert.equal(get(caps).quantity,0)
+  assert.equal(get(foam).quantity,1)
+  assert.equal(get(id).price,50000)
+  assert.equal(get(id).disposal_price,0)
+  assert.deepEqual(get(id).mounted,{})
+  assert.deepEqual(get(id).cap_links,[])
+  await db.save({...get(id),disposal_price:550000})
+  await db.replace(db.exportBytes())
+  assert.equal(get(sw).quantity,23)
+  await assert.rejects(db.remove(sw),/처분/)
+  await db.save({...get(caps),disposal_price:5})
+  const before=db.exportBytes()
+  await assert.rejects(db.save({...get(id),disposal_price:null}),/부품/)
+  assert.deepEqual(db.exportBytes(),before)
+  await db.save({...get(caps),disposal_price:null})
+  await db.save({...get(id),disposal_price:null})
+  assert.equal(get(sw).quantity,90)
+  assert.equal(get(caps).quantity,1)
+  assert.equal(get(foam).quantity,2)
+  assert.deepEqual(get(id).mounted,{[sw]:67,[foam]:1})
+  assert.deepEqual(get(id).cap_links,[caps])
+  assert.equal(db.history(id).length,3)
+  db.close()
+})
+
 test('스위치 사용자 항목의 압력을 기본 칸으로 옮기고 다른 측정값은 보존한다', async () => {
   const db = await open();
   await db.save({...item('Switch','Linear'),extra:[

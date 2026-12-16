@@ -247,10 +247,15 @@ pub fn grid(ui: &mut Ui, items: &[&Item], photos: &mut Photos<'_>) -> Option<Ope
                                 item.quantity.to_string()
                             };
                             let amount = price(item);
+                            let category = if item.disposed() {
+                                format!("{} · {}", tr("처분중"), tr(item.category.label()))
+                            } else {
+                                tr(item.category.label()).into()
+                            };
                             for (n, (s, w)) in [
                                 item.name.as_str(),
                                 item.maker.as_str(),
-                                tr(item.category.label()),
+                                category.as_str(),
                                 &stock,
                                 &amount,
                                 &item.purchase_date,
@@ -337,11 +342,16 @@ fn thumbnail(
             .truncate()
             .selectable(false),
     );
-    let info = [tr(item.category.label()), &item.purchase_date, &item.maker]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
+    let info = [
+        if item.disposed() { tr("처분중") } else { "" },
+        tr(item.category.label()),
+        &item.purchase_date,
+        &item.maker,
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .collect::<Vec<_>>()
+    .join(" · ");
     text.add(
         Label::new(RichText::new(info).color(meta))
             .truncate()

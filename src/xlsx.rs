@@ -279,6 +279,10 @@ fn standard(book: &mut Book<'_>) -> Result<Plan, String> {
                 item.currency = r.text("통화").to_ascii_uppercase();
             }
             item.price = parse_price(&r.text("총 구매가"))?;
+            item.disposal_price = parse_price(&r.text("처분 금액"))?;
+            if item.disposed() {
+                item.disposal_currency = r.text("처분 통화").to_ascii_uppercase();
+            }
             item.seller = r.text("구매처");
             item.location = r.text("보관 위치");
             item.notes = r.cell("메모").to_string();
@@ -413,6 +417,8 @@ pub(crate) fn validate(plan: &mut Plan) {
                 _ => false,
             };
             if row.item.category != Category::Keyboard
+                || row.item.disposed()
+                || part.disposed()
                 || !allowed
                 || !(1..=999999).contains(count)
                 || !seen.insert(key)
