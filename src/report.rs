@@ -58,8 +58,16 @@ impl Draft {
     }
 }
 
+fn report_endpoint() -> &'static str {
+    option_env!("KEYFOLIO_REPORT_URL")
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+        .unwrap_or("https://keyfolio-reports.n-leuconoe.workers.dev")
+}
+
 fn worker(input: &str) -> Result<Url, &'static str> {
-    let invalid = "https://로 시작하는 Worker 기본 주소를 입력해 주세요. 예시 https://keyfolio-reports.example.workers.dev";
+    let invalid =
+        "이슈 접수 설정을 확인해야 합니다. GitHub에서 직접 작성하거나 신고서를 저장해 주세요.";
     let mut url = Url::parse(input.trim()).map_err(|_| invalid)?;
     if url.scheme() != "https"
         || !url.username().is_empty()
@@ -95,7 +103,7 @@ fn request(mut url: Url, draft: Option<Draft>) -> Reply {
     let failure = if post {
         UNCERTAIN
     } else {
-        "Worker 연결에 실패했습니다. 주소와 배포 상태를 확인해 주세요."
+        "이슈 접수 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
     };
     let req = if let Some(data) = draft {
         data.validate()?;
@@ -168,7 +176,7 @@ impl Report {
         let Some(rx) = &self.pending else { return };
         self.message = match rx.try_recv() {
             Ok(Ok(Done::Healthy)) => {
-                "Worker에 연결했습니다. 실제 이슈는 생성하지 않았습니다.".into()
+                "이슈 접수 서비스에 연결했습니다. 이슈는 생성하지 않았습니다.".into()
             }
             Ok(Ok(Done::Created(number))) => {
                 self.sent = Some((self.draft.clone(), number));
@@ -181,9 +189,11 @@ impl Report {
         self.pending = None;
     }
 
-    pub fn show(&mut self, ui: &mut Ui, worker_url: &mut String) {
+    pub fn show(&mut self, ui: &mut Ui) {
         self.poll();
-        ui.label(tr("Leuconoe/keyfolio에 등록된 이슈는 누구나 읽을 수 있습니다. 개인 정보와 인증 정보는 빼 주세요."));
+        ui.label(tr(
+            "GitHub에 등록한 이슈는 누구나 읽을 수 있습니다. 개인 정보와 인증 정보는 빼 주세요.",
+        ));
         ui.add_enabled_ui(self.pending.is_none(),|ui|{
             ui.label(tr("제목"));
             let title=crate::home::input(ui,TextEdit::singleline(&mut self.draft.title).desired_width(f32::INFINITY).hint_text(tr("어떤 문제가 발생했나요?")));
@@ -212,15 +222,10 @@ impl Report {
                 }
             });
             ui.separator();
-            ui.label(tr("GitHub 계정 없이 신고하기"));
-            ui.label(tr("운영자가 제공한 Worker 주소만 사용하세요. 입력한 제목과 본문만 해당 서버로 보냅니다."));
             ui.horizontal_wrapped(|ui|{
-                ui.label(tr("Worker 주소"));
-                if crate::home::input(ui,TextEdit::singleline(worker_url).desired_width(318.).hint_text("https://keyfolio-reports.example.workers.dev")).changed(){
-                    self.preview=None;self.agreed=false;self.message.clear();
-                }
+                ui.label(tr("GitHub 계정 없이 신고하기"));
                 if ui.button(tr("연결 확인")).clicked(){
-                    match worker(worker_url){
+                    match worker(report_endpoint()){
                         Ok(url)=>self.start(ui.ctx(),url,None),
                         Err(e)=>self.message=e.into(),
                     }
@@ -229,12 +234,11 @@ impl Report {
             let duplicate=self.sent.as_ref().is_some_and(|(draft,_)|*draft==self.draft);
             if duplicate {ui.label(tr("이미 접수된 신고입니다."));}
             else if let Some((url,draft))=&self.preview{
-                if worker(worker_url).as_ref().ok()!=Some(url)||draft!=&self.draft{
+                if draft!=&self.draft{
                     self.preview=None;self.agreed=false;
                     return;
                 }
                 ui.group(|ui|{
-                    ui.add(egui::Label::new(tr("전송 대상  {url}").replace("{url}",url.as_str())).wrap());
                     ui.strong(&draft.title);
                     ui.add(egui::Label::new(&draft.body).wrap());
                 });
@@ -248,7 +252,7 @@ impl Report {
                 if send{self.start(ui.ctx(),url.clone(),Some(draft.clone()));}
                 if cancel{self.preview=None;self.agreed=false;}
             }else if ui.add_enabled(self.pending.is_none(),egui::Button::new(tr("비회원 신고 미리보기"))).clicked(){
-                match self.draft.validate().and_then(|_|worker(worker_url)){
+                match self.draft.validate().and_then(|_|worker(report_endpoint())){
                     Ok(url)=>{self.preview=Some((url,self.draft.clone()));self.agreed=false;self.message.clear();}
                     Err(e)=>self.message=e.into()
                 }
@@ -264,19 +268,70 @@ impl Report {
         } else if !self.message.is_empty() {
             ui.label(tr(&self.message));
         }
-        if let Some((_, id)) = &self.sent {
-            ui.hyperlink_to(
-                tr("등록한 이슈 #{id} 열기").replace("{id}", &id.to_string()),
-                format!("{ISSUES}/{id}"),
-            );
+        if let Some((_, id)) = &self.sent
+            && ui
+                .link(tr("등록한 이슈 #{id} 열기").replace("{id}", &id.to_string()))
+                .clicked()
+        {
+            ui.ctx()
+                .open_url(OpenUrl::new_tab(format!("{ISSUES}/{id}")));
         }
-        ui.hyperlink_to(tr("GitHub 이슈 목록"), ISSUES);
+        if ui.link(tr("GitHub 이슈 목록")).clicked() {
+            ui.ctx().open_url(OpenUrl::new_tab(ISSUES));
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_ui_hides_service_and_repository_in_all_languages() {
+        use crate::i18n::Language;
+        let ctx = egui::Context::default();
+        crate::home::theme(&ctx);
+        let mut report = Report {
+            draft: Draft {
+                title: "Test title".into(),
+                body: "Test body".into(),
+            },
+            ..Default::default()
+        };
+        for (lang, _) in Language::ALL {
+            lang.activate();
+            for preview in [false, true] {
+                report.preview = preview.then(|| {
+                    (
+                        worker("https://reports.test.workers.dev").unwrap(),
+                        report.draft.clone(),
+                    )
+                });
+                let output = ctx.run_ui(egui::RawInput::default(), |ui| report.show(ui));
+                let text = output
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Text(t) => Some(t.galley.text()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                output.drop_without_applying_deltas();
+                assert!(text.contains(tr("연결 확인")));
+                assert!(text.contains(tr(if preview {
+                    "공개 이슈 등록"
+                } else {
+                    "비회원 신고 미리보기"
+                })));
+                for internal in ["workers.dev", "Worker", "Leuconoe", "https://"] {
+                    assert!(!text.contains(internal), "{lang:?} {internal}");
+                }
+            }
+        }
+        Language::Korean.activate();
+    }
+
     #[test]
     fn worker_hosts_only() {
         assert_eq!(
