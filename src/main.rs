@@ -21,6 +21,7 @@ mod switch_import;
 #[cfg(test)]
 mod tests;
 mod transfer;
+mod update;
 mod views;
 mod xlsx;
 
@@ -39,6 +40,7 @@ enum Page {
 }
 
 struct App {
+    restart: std::sync::mpsc::Sender<update::Staged>,
     settings: settings::Settings,
     pref: settings::Preferences,
     art: Art,
@@ -54,12 +56,18 @@ struct App {
     error: String,
 }
 impl App {
-    fn new(ctx: &Context) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+    fn new(
+        ctx: &Context,
+        restart: std::sync::mpsc::Sender<update::Staged>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let mut store = Store::open().map_err(|e| e.to_string())?;
         let pref = settings::Preferences::load(&store);
         pref.language.activate();
         home::theme(ctx);
         let mut settings = settings::Settings::default();
+        if pref.check_updates {
+            settings.updater.check(ctx);
+        }
         if !pref.tutorial_seen {
             settings.start_tutorial(&pref);
         }
@@ -87,6 +95,7 @@ impl App {
             }
         }
         Ok(Self {
+            restart,
             settings,
             art: Art::load(ctx)?,
             items: store.load().map_err(|e| e.to_string())?,
@@ -525,6 +534,14 @@ impl App {
         {
             self.error = e;
         }
+        if let Some(staged) = self
+            .settings
+            .updater
+            .tick(&ctx, !self.settings.open && self.editor.is_none())
+        {
+            let _ = self.restart.send(staged);
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
     }
 
     fn reload(&mut self) {
@@ -567,11 +584,12 @@ fn main() -> eframe::Result {
             .with_min_inner_size([860., 600.]),
         ..Default::default()
     };
+    let (restart, pending) = std::sync::mpsc::channel();
     eframe::run_native(
         "Keyfolio",
         options,
-        Box::new(|cc| {
-            let app = App::new(&cc.egui_ctx).inspect_err(|e| {
+        Box::new(move |cc| {
+            let app = App::new(&cc.egui_ctx, restart).inspect_err(|e| {
                 rfd::MessageDialog::new()
                     .set_title("Keyfolio")
                     .set_level(rfd::MessageLevel::Error)
@@ -580,5 +598,9 @@ fn main() -> eframe::Result {
             })?;
             Ok(Box::new(app))
         }),
-    )
+    )?;
+    if let Ok(staged) = pending.try_recv() {
+        staged.restart();
+    }
+    Ok(())
 }
