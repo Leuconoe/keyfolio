@@ -1,8 +1,20 @@
 use crate::i18n::tr;
 use eframe::egui::{self, OpenUrl, TextEdit, Ui};
 use reqwest::{Url, blocking::Client, redirect::Policy};
-use std::{io::Read, sync::mpsc, time::Duration};
+use std::{
+    io::Read,
+    sync::{Arc, mpsc},
+    time::Duration,
+};
 
+const LIMIT: usize = 3;
+const IMAGE_ERROR: &str =
+    "이미지를 확인해 주세요. PNG, JPG, WebP 파일은 장당 12MB까지 선택할 수 있습니다.";
+const IMAGE_COUNT: &str = "이미지는 최대 3장까지 첨부할 수 있습니다.";
+const IMAGE_SERVICE: &str =
+    "이미지를 접수할 수 없습니다. 잠시 후 다시 시도하거나 GitHub에서 직접 첨부해 주세요.";
+const PRIVACY: &str =
+    "이미지도 공개됩니다. 개인 정보를 가려 주세요. 첨부 서버에는 90일간 보관됩니다.";
 const ISSUES: &str = "https://github.com/Leuconoe/keyfolio/issues";
 const CREATED: &str = "이슈 #{id}을 등록했습니다.";
 const UNCERTAIN: &str =
@@ -13,6 +25,7 @@ struct Draft {
     title: String,
     body: String,
     include_environment: bool,
+    images: Vec<Arc<[u8]>>,
 }
 
 impl Default for Draft {
@@ -21,6 +34,7 @@ impl Default for Draft {
             title: String::new(),
             body: String::new(),
             include_environment: true,
+            images: Vec::new(),
         }
     }
 }
@@ -80,6 +94,40 @@ impl Draft {
         Ok(())
     }
 
+    fn submission(
+        &self,
+        client: &Client,
+        mut url: Url,
+    ) -> Result<reqwest::blocking::RequestBuilder, &'static str> {
+        use reqwest::blocking::multipart::{Form, Part};
+        self.validate()?;
+        let title = self.title.trim();
+        let body = self.report_body();
+        let payload = serde_json::json!({"title":title,"body":body}).to_string();
+        if payload.len() > 16384 {
+            return Err("신고서가 너무 큽니다. 내용을 줄여 주세요.");
+        }
+        if self.images.is_empty() {
+            url.set_path("/report");
+            return Ok(client
+                .post(url)
+                .header("Content-Type", "application/json")
+                .body(payload));
+        }
+        url.set_path("/report/images");
+        let mut form = Form::new()
+            .text("title", title.to_owned())
+            .text("body", body);
+        for image in &self.images {
+            let file = Part::bytes(image.to_vec())
+                .file_name("screen.png")
+                .mime_str("image/png")
+                .map_err(|_| IMAGE_ERROR)?;
+            form = form.part("image", file);
+        }
+        Ok(client.post(url).multipart(form))
+    }
+
     fn markdown(&self) -> String {
         format!("# {}\n\n{}", self.title.trim(), self.report_body())
     }
@@ -128,10 +176,11 @@ enum Done {
 type Reply = Result<Done, &'static str>;
 
 fn request(mut url: Url, draft: Option<Draft>) -> Reply {
+    let with_images = draft.as_ref().is_some_and(|d| !d.images.is_empty());
     let client = Client::builder()
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(if with_images { 60 } else { 20 }))
         .build()
         .map_err(|_| "연결을 준비하지 못했습니다.")?;
     let post = draft.is_some();
@@ -141,17 +190,7 @@ fn request(mut url: Url, draft: Option<Draft>) -> Reply {
         "이슈 접수 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
     };
     let req = if let Some(data) = draft {
-        data.validate()?;
-        url.set_path("/report");
-        let payload =
-            serde_json::json!({"title":data.title.trim(),"body":data.report_body()}).to_string();
-        if payload.len() > 16384 {
-            return Err("신고서가 너무 큽니다. 내용을 줄여 주세요.");
-        }
-        client
-            .post(url)
-            .header("Content-Type", "application/json")
-            .body(payload)
+        data.submission(&client, url)?
     } else {
         url.set_path("/health");
         client.get(url)
@@ -169,6 +208,7 @@ fn request(mut url: Url, draft: Option<Draft>) -> Reply {
             .map(Done::Created)
             .ok_or(failure),
         (_, 429) => Err("접수 요청이 많습니다. 1분 후 다시 시도해 주세요."),
+        (_, 400 | 404 | 413 | 415 | 503) if with_images => Err(IMAGE_SERVICE),
         (_, 503) => Err(
             "이슈 접수 설정을 확인해야 합니다. GitHub에서 직접 작성하거나 신고서를 저장해 주세요.",
         ),
@@ -183,11 +223,19 @@ fn request(mut url: Url, draft: Option<Draft>) -> Reply {
 #[derive(Default)]
 pub struct Report {
     draft: Draft,
+    thumbnails: Vec<egui::TextureHandle>,
     preview: Option<(Url, Draft)>,
     agreed: bool,
     pending: Option<mpsc::Receiver<Reply>>,
     sent: Option<(Draft, u64)>,
     message: String,
+}
+
+fn screenshot(ui: &mut Ui, tex: &egui::TextureHandle, width: f32) {
+    ui.add(egui::Image::new(tex).max_size(egui::vec2(width, width * 0.7)))
+        .on_hover_ui(|ui| {
+            ui.add(egui::Image::new(tex).max_size(egui::vec2(560., 420.)));
+        });
 }
 
 impl Report {
@@ -214,6 +262,8 @@ impl Report {
                 "이슈 접수 서비스에 연결했습니다. 이슈는 생성하지 않았습니다.".into()
             }
             Ok(Ok(Done::Created(number))) => {
+                self.draft.images.clear();
+                self.thumbnails.clear();
                 self.sent = Some((self.draft.clone(), number));
                 CREATED.into()
             }
@@ -222,6 +272,108 @@ impl Report {
             Err(mpsc::TryRecvError::Disconnected) => UNCERTAIN.into(),
         };
         self.pending = None;
+    }
+
+    fn changed(&mut self) {
+        self.preview = None;
+        self.agreed = false;
+        self.message.clear();
+    }
+
+    fn attach(&mut self, ctx: &egui::Context, result: Result<Vec<u8>, String>) {
+        self.changed();
+        if self.draft.images.len() >= LIMIT {
+            self.message = IMAGE_COUNT.into();
+            return;
+        }
+        let Ok(mut bytes) = result else {
+            self.message = IMAGE_ERROR.into();
+            return;
+        };
+        // 사진처럼 압축률이 낮은 화면도 PNG 용량 제한에 맞춘다.
+        if bytes.len() > 2 * 1024 * 1024 {
+            let Ok(resized) = image::load_from_memory(&bytes)
+                .map_err(|e| e.to_string())
+                .and_then(|img| crate::photo::encode(img.thumbnail(680, 680)))
+            else {
+                self.message = IMAGE_ERROR.into();
+                return;
+            };
+            bytes = resized;
+        }
+        if let Ok(tex) = crate::home::texture(ctx, "report-image", &bytes) {
+            self.thumbnails.push(tex);
+            self.draft.images.push(bytes.into());
+        } else {
+            self.message = IMAGE_ERROR.into();
+        }
+    }
+
+    fn attachments(&mut self, ui: &mut Ui) {
+        if self.pending.is_none()
+            && let Some(img) = ui.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::PasteImage(img) => Some(img.clone()),
+                    _ => None,
+                })
+            })
+        {
+            self.attach(ui.ctx(), crate::photo::pasted(&img));
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!(
+                "{} {}/{}",
+                tr("이미지 첨부"),
+                self.thumbnails.len(),
+                LIMIT
+            ));
+            ui.add_enabled_ui(self.thumbnails.len() < LIMIT, |ui| {
+                if ui.button(tr("+ 사진 추가")).clicked()
+                    && let Some(paths) = rfd::FileDialog::new()
+                        .add_filter(tr("이미지"), &["png", "jpg", "jpeg", "webp"])
+                        .pick_files()
+                {
+                    if paths.len() + self.thumbnails.len() > LIMIT {
+                        self.message = IMAGE_COUNT.into();
+                    } else {
+                        for path in paths {
+                            self.attach(ui.ctx(), crate::photo::report_file(&path));
+                            if !self.message.is_empty() {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if ui.button(tr("사진 붙여넣기  Ctrl+V")).clicked() {
+                    match crate::photo::clipboard() {
+                        Ok(data) => self.attach(ui.ctx(), Ok(data)),
+                        Err(e) => self.message = e,
+                    }
+                }
+            });
+        });
+        if self.thumbnails.is_empty() {
+            return;
+        }
+        let mut remove = None;
+        ui.horizontal_wrapped(|ui| {
+            for (i, tex) in self.thumbnails.iter().enumerate() {
+                ui.vertical(|ui| {
+                    ui.set_width(112.);
+                    screenshot(ui, tex, 112.);
+                    if ui.small_button(tr("사진 제거")).clicked() {
+                        remove = Some(i);
+                    }
+                });
+            }
+        });
+        if let Some(i) = remove {
+            self.draft.images.remove(i);
+            drop(self.thumbnails.remove(i));
+            self.changed();
+        }
+        ui.label(tr(PRIVACY));
+        ui.weak(tr("이미지는 비회원 신고에만 포함됩니다. GitHub에서 직접 작성할 때는 웹사이트에서 첨부해 주세요."));
     }
 
     pub fn show(&mut self, ui: &mut Ui) {
@@ -237,9 +389,10 @@ impl Report {
                 .hint_text(tr("재현 순서, 기대한 결과, 실제 결과를 적어 주세요.")));
             let include=ui.checkbox(&mut self.draft.include_environment,tr("기본 환경 정보 포함"));
             if self.draft.include_environment {ui.weak(environment());}
-            if title.changed()||body.changed()||include.changed(){self.preview=None;self.agreed=false;self.message.clear();}
+            if title.changed()||body.changed()||include.changed(){self.changed();}
+            self.attachments(ui);
             ui.horizontal_wrapped(|ui|{
-                if ui.button(tr("GitHub에서 작성")).on_hover_text(tr("브라우저에서 로그인 후 직접 제출합니다. 입력한 내용은 주소 기록에 남을 수 있습니다.")).clicked(){
+                if ui.add_enabled(self.thumbnails.is_empty(),egui::Button::new(tr("GitHub에서 작성"))).on_hover_text(tr("브라우저에서 로그인 후 직접 제출합니다. 입력한 내용은 주소 기록에 남을 수 있습니다.")).clicked(){
                     if let Err(e)=self.draft.validate(){self.message=e.into();}
                     else{
                         let url=self.draft.github_url();
@@ -278,6 +431,10 @@ impl Report {
                 ui.group(|ui|{
                     ui.strong(&draft.title);
                     ui.add(egui::Label::new(draft.report_body()).wrap());
+                    if !self.thumbnails.is_empty(){
+                        ui.horizontal_wrapped(|ui|{for tex in &self.thumbnails{screenshot(ui,tex,148.);}});
+                        ui.label(tr(PRIVACY));
+                    }
                 });
                 ui.checkbox(&mut self.agreed,tr("공개 이슈로 등록하는 데 동의합니다"));
                 let mut send=false;
@@ -416,6 +573,61 @@ mod tests {
         assert!(draft.validate().is_err());
         draft.body = "Authorization: Bearer test".into();
         assert!(draft.validate().is_err());
+    }
+    #[test]
+    fn attachments_require_new_consent_and_stay_out_of_text() {
+        let ctx = egui::Context::default();
+        let url = worker(report_endpoint()).unwrap();
+        let client = Client::new();
+        let mut report = Report::default();
+        report.draft.title = "issue".into();
+        report.draft.body = "description".into();
+        let original = report.draft.clone();
+        let req = original
+            .submission(&client, url.clone())
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(req.url().path(), "/report");
+        report.preview = Some((url.clone(), original.clone()));
+        report.agreed = true;
+        let file = std::path::Path::new("assets/categories.png");
+        let bytes = crate::photo::report_file(file).unwrap();
+        assert_eq!(bytes[25], 6);
+        for _ in 0..4 {
+            report.attach(&ctx, Ok(bytes.clone()));
+        }
+        assert!(report.preview.is_none() && !report.agreed);
+        assert_eq!(report.draft.images.len(), 3);
+        assert_eq!(report.message, IMAGE_COUNT);
+        assert_eq!(report.draft.markdown(), original.markdown());
+        assert_eq!(report.draft.github_url(), original.github_url());
+        let mut req = report
+            .draft
+            .submission(&client, url)
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(req.url().path(), "/report/images");
+        assert!(
+            req.headers()["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with("multipart/form-data;")
+        );
+        let body = req.body_mut().as_mut().unwrap().buffer().unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(body)
+                .matches("filename=\"screen.png\"")
+                .count(),
+            3
+        );
+        assert!(!String::from_utf8_lossy(body).contains("categories.png"));
+        let (tx, rx) = mpsc::channel();
+        report.pending = Some(rx);
+        tx.send(Ok(Done::Created(1))).unwrap();
+        report.poll();
+        assert!(report.draft.images.is_empty() && report.thumbnails.is_empty());
     }
     #[test]
     fn success_keeps_duplicate_guard() {

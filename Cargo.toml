@@ -12,7 +12,7 @@ zip = { version = "9.9", default-features = false, features = ["deflate"] }
 blake3 = "1"
 ab_glyph = "0.2"
 rust_xlsxwriter = "0.106"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json", "multipart"] }
 ring = "0.17"
 semver = "1"
 tempfile = "3"
