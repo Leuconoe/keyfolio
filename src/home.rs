@@ -49,7 +49,11 @@ pub fn theme(ctx: &Context) {
         s.visuals.override_text_color = Some(INK);
         s.visuals.panel_fill = PAPER;
         s.visuals.selection.bg_fill = Color32::from_rgb(220, 211, 255);
-        s.visuals.selection.stroke = Stroke::new(1., VIOLET);
+        s.visuals.text_edit_bg_color = Some(Color32::from_rgb(251, 250, 255));
+        s.visuals.widgets.inactive.bg_stroke = Stroke::new(1., Color32::from_rgb(166, 161, 187));
+        s.visuals.widgets.hovered.bg_stroke = Stroke::new(1.4, VIOLET);
+        s.visuals.widgets.active.bg_stroke = Stroke::new(1.8, VIOLET);
+        s.visuals.selection.stroke = Stroke::new(1.8, VIOLET);
         s.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(241, 239, 249);
         s.visuals.widgets.hovered.weak_bg_fill = LAVENDER;
         s.spacing.item_spacing = vec2(8., 9.);
@@ -108,6 +112,7 @@ impl Art {
 
 #[derive(Clone, Copy)]
 pub enum Action {
+    Settings,
     Go(Page),
     Add,
     Search,
@@ -205,7 +210,26 @@ pub fn header(ui: &mut Ui, page: Page) -> Option<Action> {
             action = Some(Action::Go(dest));
         }
     }
-    let right = rect.right() - pad;
+    let right = rect.right() - pad - 52.;
+    let center = pos2(right + 32., y);
+    let button = hit(
+        ui,
+        Rect::from_center_size(center, vec2(40., 40.)),
+        "settings",
+    )
+    .on_hover_text("설정 및 이슈 리포트");
+    let color = if button.hovered() { VIOLET } else { MUTED };
+    for (dy, dx) in [(-7., 4.), (0., -4.), (7., 3.)] {
+        let c = center + vec2(0., dy);
+        p.line_segment(
+            [c - vec2(10., 0.), c + vec2(10., 0.)],
+            Stroke::new(1.6, color),
+        );
+        p.circle(c + vec2(dx, 0.), 2.6, WHITE, Stroke::new(1.6, color));
+    }
+    if button.clicked() {
+        action = Some(Action::Settings);
+    }
     let resp = hit(ui, area(right - 168., y - 19., 168., 38.), "search");
     p.rect(
         area(right - 168., y - 19., 168., 38.),

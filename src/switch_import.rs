@@ -1,5 +1,8 @@
 //! KeyLab DB의 개별 스위치 링크 또는 영어 상세 페이지에서 복사한 텍스트를 읽는다.
-use crate::model::{Category, Item};
+use crate::{
+    model::{Category, Item},
+    photo,
+};
 use reqwest::{blocking::Client, redirect::Policy};
 use scraper::{Html, Selector};
 use std::{io::Read, time::Duration};
@@ -10,7 +13,7 @@ const BAD_LINK: &str =
     "KeyLab DB의 개별 스위치 링크가 필요합니다. 목록에서 제품을 열어 주소를 복사해 주세요.";
 
 // 붙여넣은 쿼리, 추적 매개변수, 주소 조각은 요청이나 저장에 포함하지 않는다.
-fn product_url(input: &str) -> Result<String, String> {
+pub fn product_url(input: &str) -> Result<String, String> {
     let path = input
         .strip_prefix("https://www.keylabdb.com/")
         .or_else(|| input.strip_prefix("https://keylabdb.com/"))
@@ -39,34 +42,90 @@ fn product_url(input: &str) -> Result<String, String> {
 
 /// 네트워크가 필요한 경우에도 사용자 요청당 제품 페이지 한 건만 조회한다.
 /// GUI 스레드 외부에서 호출해야 한다.
-pub fn fetch(input: &str) -> Result<Item, String> {
-    let input = input.trim();
-    if input.len() > LIMIT {
-        return Err("입력 내용이 너무 큽니다.".into());
+pub struct Imported {
+    pub item: Item,
+    pub photo: Option<Vec<u8>>,
+}
+
+#[cfg(windows)]
+pub fn clipboard_html(text: &str) -> Option<String> {
+    use clipboard_win::{Clipboard, raw, register_format};
+    let _lock = Clipboard::new_attempts(3).ok()?;
+    let format = register_format("HTML Format")?.get();
+    if raw::size(format)?.get() > LIMIT * 4 {
+        return None;
     }
-    if input.contains(['\n', '\r']) {
-        let mut item = from_text(input, None)?;
-        if let Some(url) = input
-            .lines()
-            .next()
-            .and_then(|line| product_url(line.trim()).ok())
-        {
-            item.extra.push(("KeyLab DB".into(), url));
-        }
-        return Ok(item);
+    let mut plain = Vec::new();
+    raw::get_string(&mut plain).ok()?;
+    if String::from_utf8(plain).ok()?.replace("\r\n", "\n").trim()
+        != text.replace("\r\n", "\n").trim()
+    {
+        return None;
     }
-    let url = product_url(input)?;
-    let client = Client::builder()
+    let mut html = Vec::new();
+    raw::get_vec(format, &mut html).ok()?;
+    let html = String::from_utf8_lossy(&html).into_owned();
+    source(&html)?;
+    Some(html)
+}
+
+#[cfg(not(windows))]
+pub fn clipboard_html(_: &str) -> Option<String> {
+    None
+}
+
+fn source(html: &str) -> Option<String> {
+    html.lines()
+        .take(12)
+        .find_map(|line| product_url(line.strip_prefix("SourceURL:")?.trim()).ok())
+}
+
+fn client() -> Result<Client, String> {
+    Client::builder()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(12))
         .connect_timeout(Duration::from_secs(5))
         .user_agent(concat!("Keyfolio/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|_| "연결을 준비할 수 없습니다.")?;
+        .map_err(|_| "연결을 준비할 수 없습니다.".into())
+}
+
+fn finish(item: Item, html: &str, with_photo: bool) -> Imported {
+    let photo = if with_photo {
+        photo::gallery(html).and_then(|url| photo::download(&client().ok()?, url).ok())
+    } else {
+        None
+    };
+    Imported { item, photo }
+}
+
+pub fn import(input: &str, clip: Option<&str>, with_photo: bool) -> Result<Imported, String> {
+    let input = input.trim();
+    if input.len() > LIMIT {
+        return Err("입력 내용이 너무 큽니다.".into());
+    }
+    if input.contains(['\n', '\r']) {
+        let html = clip.unwrap_or_default();
+        let mut item = from_html(html).or_else(|_| from_text(input, None))?;
+        if let Some(url) = input
+            .lines()
+            .next()
+            .and_then(|line| product_url(line.trim()).ok())
+            .or_else(|| source(html))
+        {
+            item.extra.push(("KeyLab DB".into(), url));
+        }
+        return Ok(finish(item, html, with_photo));
+    }
+    let url = product_url(input)?;
+    let client = client()?;
     let response = client
         .get(&url)
         .send()
         .map_err(|_| format!("KeyLab DB 연결 실패. {COPY_HINT}"))?;
+    if response.status().as_u16() == 429 {
+        return Err("KeyLab DB가 직접 요청을 제한했습니다 (429). 제품 페이지 열기 → Ctrl+A, Ctrl+C → 복사한 페이지 가져오기를 눌러 주세요.".into());
+    }
     if !response.status().is_success() {
         return Err(format!(
             "KeyLab DB 응답 오류 ({}). {COPY_HINT}",
@@ -83,7 +142,7 @@ pub fn fetch(input: &str) -> Result<Item, String> {
     }
     let mut item = from_html(&html)?;
     item.extra.push(("KeyLab DB".into(), url));
-    Ok(item)
+    Ok(finish(item, &html, with_photo))
 }
 
 fn from_html(html: &str) -> Result<Item, String> {
@@ -97,7 +156,15 @@ fn from_html(html: &str) -> Result<Item, String> {
         rows.push(element.text().collect::<String>());
     }
     let text = root.text().collect::<Vec<_>>().join("\n");
-    let mut item = from_text(&text, Some(title.trim()))?;
+    let mut item = from_text(&text, Some(title.trim())).or_else(|_| {
+        from_text(
+            &format!(
+                "{title}\nStandard Profile\nSpecifications\n{}",
+                rows.join("\n")
+            ),
+            Some(title.trim()),
+        )
+    })?;
     if !rows.is_empty() {
         let pairs = rows.iter().map(|s| s.trim()).collect::<Vec<_>>();
         read_specs(&mut item, &pairs);
@@ -223,6 +290,9 @@ fn read_specs(item: &mut Item, lines: &[&str]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn fetch(text: &str) -> Result<Item, String> {
+        import(text, None, false).map(|v| v.item)
+    }
     const REZE: &str = "https://www.keylabdb.com/en/switch/ecee6160-e78c-4d17-a19a-9e8dc46bba14";
     #[test]
     fn accepts_only_product_links() {

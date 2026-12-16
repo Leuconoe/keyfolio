@@ -25,13 +25,13 @@ impl Category {
             Self::Switch => "스위치",
             Self::Artisan => "아티산",
             Self::Keycaps => "키캡 세트",
-            Self::Accessory => "액세서리",
+            Self::Accessory => "액세서리·비품",
         }
     }
 
     pub fn fields(self) -> (&'static str, &'static str) {
         match self {
-            Self::Keyboard => ("배열", "하우징 / 색상"),
+            Self::Keyboard => ("배열", "하우징"),
             Self::Switch => ("타입 / 윤활", "작동압 (gf)"),
             Self::Artisan => ("조형 (Sculpt)", "컬러웨이"),
             Self::Keycaps => ("프로파일", "재질"),
@@ -47,11 +47,17 @@ pub const MODES: [&str; 3] = ["유선", "2.4G 동글", "블루투스"];
 pub struct Item {
     #[serde(skip)]
     pub id: Option<i64>,
+    #[serde(skip)]
+    pub gallery: Vec<Vec<u8>>,
     pub custom: bool,
     pub subgroup: String,
     pub extra: Vec<(String, String)>,
     pub modes: [bool; 3],
     pub keycaps: String,
+    pub switch_name: String,
+    pub color: String,
+    #[serde(skip)]
+    pub cap_links: std::collections::BTreeSet<i64>,
     pub category: Category,
     pub name: String,
     pub maker: String,
@@ -121,6 +127,8 @@ impl Item {
             &self.tuning,
             &self.plate,
             &self.keycaps,
+            &self.switch_name,
+            &self.color,
             if self.custom { "커스텀" } else { "" },
             if self.modes == [true; 3] {
                 "트라이모드"
@@ -144,7 +152,7 @@ impl Item {
     }
 
     pub fn remaining(&self) -> i64 {
-        if self.category == Category::Switch {
+        if matches!(self.category, Category::Switch | Category::Accessory) {
             self.quantity - self.mounted.values().sum::<i64>()
         } else {
             self.quantity
@@ -161,8 +169,10 @@ impl Item {
         if self.category == Category::Keyboard && self.quantity != 1 {
             return Err("키보드는 한 대씩 등록해 주세요.".into());
         }
-        if !matches!(self.category, Category::Switch | Category::Keyboard)
-            && !self.mounted.is_empty()
+        if !matches!(
+            self.category,
+            Category::Switch | Category::Keyboard | Category::Accessory
+        ) && !self.mounted.is_empty()
         {
             return Err("장착 정보를 확인해 주세요.".into());
         }

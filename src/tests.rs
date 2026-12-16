@@ -91,4 +91,53 @@ fn home_navigation() {
         Some(Action::Go(Page::List(Some(Category::Switch))))
     ));
     assert!(matches!(click(1100., 35.), Some(Action::Search)));
+    assert!(matches!(click(1176., 35.), Some(Action::Settings)));
+}
+
+#[test]
+fn currency_and_display_preferences_persist() {
+    let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let mut pref = settings::Preferences::load(&db);
+    pref.currency = "CNY".into();
+    pref.snapshot[3] = false;
+    pref.save(&db).unwrap();
+    let loaded = settings::Preferences::load(&db);
+    assert_eq!(loaded.currency, "CNY");
+    assert!(!loaded.snapshot[3]);
+    let mut switches = Item::new(Category::Switch);
+    switches.name = "테스트".into();
+    switches.currency = loaded.currency;
+    switches.price = parse_price("16.80").unwrap();
+    db.save(&switches, None).unwrap();
+    let item = db.load().unwrap().remove(0);
+    assert_eq!(item.currency, "CNY");
+    assert_eq!(item.price, Some(168000));
+}
+
+#[test]
+fn keycaps_are_linked_both_ways() {
+    let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let mut caps = Item::new(Category::Keycaps);
+    caps.name = "테스트 키캡".into();
+    let cid = db.save(&caps, None).unwrap();
+    let mut board = Item::new(Category::Keyboard);
+    board.name = "키보드".into();
+    board.cap_links.insert(cid);
+    let bid = db.save(&board, None).unwrap();
+    assert!(
+        db.load()
+            .unwrap()
+            .iter()
+            .find(|i| i.id == Some(cid))
+            .unwrap()
+            .cap_links
+            .contains(&bid)
+    );
+    assert!(db.delete(cid).is_err());
+    assert!(db.save(&board, None).is_err());
+    board.id = Some(bid);
+    board.cap_links.clear();
+    db.save(&board, None).unwrap();
+    db.delete(cid).unwrap();
+    assert_eq!(db.history(bid).unwrap().len(), 2);
 }
