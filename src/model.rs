@@ -256,8 +256,7 @@ pub fn parse_price(input: &str) -> Result<Option<i64>, String> {
         .ok_or_else(|| invalid.into())
 }
 
-pub fn money(amount: i128) -> String {
-    let digits = (amount / i128::from(SCALE)).to_string();
+pub fn group_digits(digits: &str) -> String {
     let mut result = String::new();
     for (i, c) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
@@ -265,6 +264,11 @@ pub fn money(amount: i128) -> String {
         }
         result.push(c);
     }
+    result
+}
+
+pub fn money(amount: i128) -> String {
+    let mut result = group_digits(&(amount / i128::from(SCALE)).to_string());
     let fraction = amount % i128::from(SCALE);
     if fraction > 0 {
         result.push_str(format!(".{fraction:04}").trim_end_matches('0'));
