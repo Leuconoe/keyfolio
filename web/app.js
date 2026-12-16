@@ -2,7 +2,6 @@ import { openCollection } from './db.js'
 import { categories, money, escapeHTML as esc } from './shared.js'
 import { edit } from './editor.js'
 import { filterSpec, specKeywords } from './search.js'
-import { share } from './share.js'
 
 const $ = selector => document.querySelector(selector)
 const dialog = $('dialog')
@@ -30,6 +29,8 @@ const links = item => [
   ...Object.entries(item.mounted).map(([id, qty]) => [byId.get(+id), qty]),
   ...item.cap_links.map(id => [byId.get(id), 1]),
 ]
+const pendingLinks = item => (item.pending_switch_id ? [item.pending_switch_id] : item.pending_boards)
+  .map(id => byId.get(id)).filter(Boolean)
 const used = item => item.category === 'Keycaps' ? item.cap_links.length :
   Object.values(item.mounted).reduce((a,b) => a+b, 0)
 const stock = item => ['Switch','Keycaps','Accessory'].includes(item.category)
@@ -82,6 +83,9 @@ function updateGroups() {
   if (groups.includes(current)) group.value = current
   render()
 }
+function toggleFilters(open) {
+  $('#filter-toggle').setAttribute('aria-expanded', String(open))
+}
 function route() {
   if (!db) return
   const [dest,key] = location.hash.slice(1).split('/')
@@ -97,8 +101,10 @@ function route() {
   $('#home').hidden = page !== 'home'
   $('#collection').hidden = page === 'home'
   $('#collection h2').textContent = page === 'purchases' ? '구매 내역' : '내 컬렉션'
-  $('#filters').innerHTML = page === 'list' ? Object.entries({'':'전체', ...categories}).map(([key,label]) =>
-    `<a href="#list${key ? '/'+key : ''}" ${category === key ? 'aria-current="page"' : ''}>${label}</a>`).join('') : ''
+  $('#filters').hidden = page !== 'list'
+  $('#filters').value = category
+  $('#filters').dataset.current = category
+  toggleFilters(false)
   if (page !== 'home') updateGroups()
   else clearPhotos()
   window.scrollTo({top:0,behavior:'instant'})
@@ -124,6 +130,8 @@ const thumbnails = new IntersectionObserver(entries => {
 function render() {
   const terms = search.value.toLowerCase().trim().split(/\s+/)
   const purchasing = page === 'purchases'
+  const active = [category,disposal.value,specFilter.value,group.value].filter(Boolean).length
+  $('#filter-toggle').textContent = active ? '필터 · '+active : '필터'
   const found = items.filter(item => {
     if ((category && item.category !== category) || (purchasing && item.price == null && item.disposal_price == null && !item.purchase_date) ||
         (disposal.value && (disposal.value === 'selling') !== (item.disposal_price != null)) ||
@@ -131,7 +139,7 @@ function render() {
         (specFilter.value && filterSpec(item) !== specFilter.value)) return false
     if (!terms[0]) return true
     const words = [categories[item.category], ...Object.values(item), ...specs(item).flat(),
-      specKeywords(item), ...links(item).flatMap(([other]) => [name(other),specKeywords(other)])].join(' ').toLowerCase()
+      specKeywords(item), ...links(item).flatMap(([other]) => [name(other),specKeywords(other)]), ...pendingLinks(item).map(name)].join(' ').toLowerCase()
     return terms.every(word => words.includes(word))
   })
   let summary = `${found.length}개 품목`
@@ -165,7 +173,7 @@ function render() {
     const description = [item.spec,item.variant,...links(item).map(([part,n]) => name(part)+' × '+n)].filter(Boolean)
     return `<button class="entry${item.hasPhoto ? ' with-photo' : ''}" data-id="${item.id}">
       <span class="picture ${item.category}">${item.hasPhoto ? `<img alt="" data-photo="${item.id}">` : ''}</span>
-      <span class="identity"><small>${esc([item.disposal_price != null && '처분중',item.subgroup || categories[item.category],item.purchase_date].filter(Boolean).join(' · '))}</small><strong>${esc(name(item))}</strong></span>
+      <span class="identity"><small>${esc([item.disposal_price != null && '처분중',(item.pending_switch_id || item.pending_boards.length>0) && '장착 수량 미입력',item.subgroup || categories[item.category],item.purchase_date].filter(Boolean).join(' · '))}</small><strong>${esc(name(item))}</strong></span>
       <span class="quantity">${inventory(item)}</span><span class="cost">${esc(price(item))}${item.disposal_price == null ? '' : '<br>처분 '+esc(money(item.disposal_price)+' '+item.disposal_currency)}</span>
       ${view.value === 'detail' ? `<span class="description">${esc(description.join(' · '))}</span>` : ''}
     </button>`
@@ -184,6 +192,7 @@ function detail(id) {
   const pictures = db.photos(id)
   clearGallery()
   const connected = links(item)
+  for (const other of pendingLinks(item)) connected.push([other,null])
   const history = item.category === 'Keyboard' ? db.history(id) : []
   const rows = [[item.category==='Artisan'?'제작자':'제조사',item.maker],['카테고리',categories[item.category]],['하위 분류',item.subgroup],
     ['보유 수량',inventory(item)],...specs(item),['구매 금액',price(item)],['구매처',item.seller],
@@ -193,7 +202,7 @@ function detail(id) {
     ${pictures.length ? `<div class="gallery">${pictures.map(bytes => `<img src="${photo(bytes,galleryUrls)}" alt="소장품 사진">`).join('')}</div>` : ''}
     <dl>${rows.map(row => pair(...row)).join('')}</dl>
     ${connected.length ? `<h3>${item.category==='Keyboard' ? '장착 부품' : '장착 키보드'}</h3><div class="row">
-    ${connected.map(([other,n]) => `<button data-id="${other.id}">${esc(name(other))} × ${n}</button>`).join('')}</div>` : ''}
+    ${connected.map(([other,n]) => `<button data-id="${other.id}">${esc(name(other))} ${n == null ? "· 장착 수량 미입력" : "× "+n}</button>`).join('')}</div>` : ''}
     ${history.length ? `<details><summary>빌드 변경 이력 · ${history.length}건</summary>
     ${history.map(h => `<p class="history"><small>${esc(h.saved_at)}</small>${esc(h.summary)}</p>`).join('')}</details>` : ''}`,
     '<button class="danger" id="delete">삭제</button><button class="primary" id="modify">수정</button>')
@@ -224,25 +233,34 @@ function editor(item) {
   if (title) title.id = 'dialog-title'
 }
 
-function excel() {
+function importFile(snapshot) {
   dialog.close()
-  modal('Excel 가져오기', `
+  const instructions = snapshot ? `
+    <p>Keyfolio에서 저장한 원본 PNG를 선택하세요. 미리보기는 내 컬렉션을 변경하지 않습니다.</p>
+    <input type="file" id="snapshot-file" accept=".png" aria-label="PNG 파일 선택">` : `
     <p>Keyfolio에서 내보낸 XLSX 또는 카테고리별 시트를 선택하세요. 품목마다 삽입된 사진 한 장을 가져옵니다. 기존 품목은 변경하지 않습니다.</p>
     <p><a class="template" href="./Keyfolio-template.xlsx" download>엑셀 양식 다운로드</a></p>
     <p>양식의 소장품 시트에 품목명과 분류를 입력하세요. 작성 안내 시트에서 예시를 볼 수 있습니다.</p>
-    <input type="file" id="xlsx" accept=".xlsx" aria-label="XLSX 파일 선택">
+    <input type="file" id="xlsx" accept=".xlsx" aria-label="XLSX 파일 선택">`
+  modal(snapshot ? '스냅샷 가져오기' : 'Excel 가져오기', instructions + `
     <p id="plan-summary" role="status"></p>
     <label class="check" hidden><input type="checkbox" id="duplicates">중복 후보와 연결된 품목도 새로 추가</label>
     <div id="preview"></div>`,
-    '<button id="apply-xlsx" class="primary" disabled>확인한 품목 추가</button>')
-  const input = $('#xlsx')
-  const apply = $('#apply-xlsx')
+    '<button id="apply-import" class="primary" disabled>확인한 품목 추가</button>')
+  const input = dialog.querySelector('input[type=file]')
+  const apply = $('#apply-import')
   const duplicates = $('#duplicates')
   const label = duplicates.parentElement
   const summary = $('#plan-summary')
   const preview = $('#preview')
   const error = dialog.querySelector('.error')
-  let worker, plan
+  let worker, plan, cover
+  function clearPreview() {
+    worker?.terminate()
+    if (cover) URL.revokeObjectURL(cover)
+    cover = plan = null
+    preview.replaceChildren()
+  }
   function show() {
     const added = plan.rows.filter(row => !row.skip || duplicates.checked)
     const count = added.filter(row => row.photo).length
@@ -250,6 +268,14 @@ function excel() {
     label.hidden = !plan.rows.some(row => row.skip)
     apply.disabled = !added.length || !!plan.errors.length
     const lines = plan.errors.slice(0,100).map(message => '<p class="error">' + esc(message) + '</p>')
+    if (snapshot && !plan.errors.length) {
+      const board = plan.rows.find(row=>row.item.category==='Keyboard')
+      if (board.photo) {
+        cover ??= URL.createObjectURL(new Blob([board.photo],{type:'image/png'}))
+        lines.push(`<img class="snapshot-cover" src="${cover}" alt="키보드 대표 사진">`)
+      }
+      lines.push(`<h3>${esc(name(board.item))}</h3><dl>${specs(board.item).map(entry=>pair(...entry)).join('')}</dl>`)
+    }
     for (const row of plan.rows) {
       const state = row.skip && !duplicates.checked ? '제외' : '추가'
       const item = row.item
@@ -261,22 +287,21 @@ function excel() {
   }
   duplicates.onchange = show
   input.onchange = () => {
-    worker?.terminate()
-    plan = null
+    clearPreview()
     label.hidden = apply.disabled = true
     duplicates.checked = false
-    error.textContent = summary.textContent = preview.textContent = ''
+    error.textContent = summary.textContent = ''
     const file = input.files[0]
     if (!file) return
-    if (file.size > 128 * 1024 * 1024) {
-      error.textContent = '128 MiB 이하의 XLSX 파일을 선택해 주세요.'
+    if (file.size > (snapshot ? 32 : 128) * 1024 * 1024) {
+      error.textContent = snapshot ? '32 MiB 이하의 PNG 파일을 선택해 주세요.' : '128 MiB 이하의 XLSX 파일을 선택해 주세요.'
       return
     }
     summary.textContent = '파일을 읽고 있습니다…'
     worker = new Worker('./import-worker.js',{type:'module'})
     worker.onmessage = ({data}) => { worker.terminate(); plan = data; show() }
     worker.onerror = () => { worker.terminate(); summary.textContent = '파일을 읽을 수 없습니다.' }
-    worker.postMessage({ file, items })
+    worker.postMessage({ file, items, snapshot })
   }
   const busy = event => event.preventDefault()
   function lock(value) {
@@ -297,7 +322,7 @@ function excel() {
   // 설정창을 닫은 직후에도 close 이벤트가 전달될 수 있다.
   const cleanup = () => {
     if (dialog.open && input.isConnected) return
-    worker?.terminate()
+    clearPreview()
     dialog.removeEventListener('close',cleanup)
   }
   dialog.addEventListener('close',cleanup)
@@ -310,13 +335,13 @@ function settings() {
     <label class="check"><input type="checkbox" id="hide-totals" ${hidePurchaseTotals ? 'checked' : ''}>총 금액 숨김</label>
     <p class="muted">통화별 합계만 숨깁니다. 개별 품목의 구매가는 계속 표시됩니다.</p>
     <h3>데이터 관리</h3>
-    <div class="row"><button id="share">컬렉션 공유</button><button id="excel">Excel 가져오기</button>
+    <div class="row"><button id="snapshot">스냅샷 가져오기</button><button id="excel">Excel 가져오기</button>
       <button data-storage>DB 가져오기 · 내보내기 →</button></div>
     <p><a href="../" target="_blank" rel="noopener">데스크톱 버전 안내 ↗</a> · <a href="sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js 라이선스</a></p>`,
     '<button class="primary" id="done">완료</button>')
   $('#done').onclick = () => dialog.close()
-  $('#share').onclick = () => share({dialog,modal,db,items,specs,refresh,notify})
-  $('#excel').onclick = excel
+  $('#snapshot').onclick = () => importFile(true)
+  $('#excel').onclick = () => importFile(false)
   $('#hide-totals').onchange = event => {
     hidePurchaseTotals = event.target.checked
     if (page === 'purchases') render()
@@ -394,6 +419,24 @@ async function start() {
   })
   try { view.value = localStorage.getItem('keyfolio-view') || 'thumb' } catch {}
   if (!view.value) view.value = 'thumb'
+  $('#filters').replaceChildren(new Option('전체 분류',''), ...Object.entries(categories).map(([k,v])=>new Option(v,k)))
+  $('#filters').onchange = event => {
+    const key = event.target.value
+    location.hash = key ? '#list/'+key : '#list'
+  }
+  const compact = matchMedia('(max-width: 600px)')
+  const searchHint = search.placeholder
+  const updateHint = () => { search.placeholder = compact.matches ? '소장품 검색' : searchHint }
+  updateHint()
+  compact.addEventListener('change',updateHint)
+  const toggle = $('#filter-toggle')
+  toggle.onclick = () => toggleFilters(toggle.getAttribute('aria-expanded') !== 'true')
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.filter-picker')) toggleFilters(false)
+  })
+  $('.filter-picker').onkeydown = event => {
+    if (event.key === 'Escape') { toggleFilters(false); toggle.focus() }
+  }
   route()
   $('#main').hidden = false
   $('#loading').hidden = true

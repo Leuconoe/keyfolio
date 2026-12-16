@@ -1,9 +1,10 @@
-import init, { preview, photo } from './keyfolio_xlsx.js'
+import init, { preview, snapshot_decode, photo } from './keyfolio_xlsx.js'
 
-self.onmessage = async ({data:{file, items}}) => {
+self.onmessage = async ({data:{file, items, snapshot}}) => {
   try {
     await init()
-    const plan = JSON.parse(preview(new Uint8Array(await file.arrayBuffer()), JSON.stringify(items)))
+    const decode = snapshot ? snapshot_decode : preview
+    const plan = JSON.parse(decode(new Uint8Array(await file.arrayBuffer()), JSON.stringify(items)))
     const transfer = []
     plan.rows.forEach((entry,index) => {
       if (entry.item.price != null && !Number.isSafeInteger(entry.item.price)) {

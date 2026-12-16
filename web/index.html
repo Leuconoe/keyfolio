@@ -59,16 +59,21 @@
       </div>
       <div class="row tools">
         <input id="search" type="search" placeholder="이름, 제조사, 배열, 타입 검색" aria-label="소장품 검색">
-        <select id="disposal" aria-label="보유 상태">
-          <option value="">전체 상태</option><option value="owned">보유중</option><option value="selling">처분중</option>
-        </select>
-        <select id="spec-filter" hidden aria-label="배열 또는 스위치 타입"></select>
-        <select id="group" aria-label="하위 카테고리"></select>
+        <div class="filter-picker">
+          <button type="button" id="filter-toggle" aria-expanded="false" aria-controls="filter-options">필터</button>
+          <div id="filter-options">
+            <select id="disposal" aria-label="보유 상태">
+              <option value="">전체 상태</option><option value="owned">보유중</option><option value="selling">처분중</option>
+            </select>
+            <select id="filters" aria-label="카테고리"></select>
+            <select id="spec-filter" hidden aria-label="배열 또는 스위치 타입"></select>
+            <select id="group" aria-label="하위 카테고리"></select>
+          </div>
+        </div>
         <select id="view" aria-label="보기 방식">
           <option value="thumb">섬네일</option><option value="grid">그리드</option><option value="detail">디테일</option>
         </select>
       </div>
-      <div id="filters" class="row"></div>
       <p id="summary" aria-live="polite"></p>
       <div id="results"></div>
     </section>

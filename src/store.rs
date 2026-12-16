@@ -113,6 +113,7 @@ impl Store {
                 .cap_links
                 .insert(b);
         }
+        crate::manual_switch::resolve_pending(&mut items);
         Ok(items.into_values().rev().collect())
     }
 
@@ -149,7 +150,8 @@ impl Store {
 
     pub fn save(&mut self, item: &Item, photo: Option<&[u8]>) -> Result<i64> {
         let tx = self.0.transaction()?;
-        let id = Self::save_with_disposal(&tx, item, photo)?;
+        let linked = crate::manual_switch::prepare(&tx, item)?;
+        let id = Self::save_with_disposal(&tx, linked.as_ref().unwrap_or(item), photo)?;
         tx.commit()?;
         Ok(id)
     }
@@ -182,6 +184,7 @@ impl Store {
         let sid = Self::save_item(&tx, &batch, None)?;
         let mut linked = board.clone();
         linked.switch_name.clear();
+        linked.pending_switch_id = None;
         linked.mounted.insert(sid, switch.count);
         let id = Self::save_with_disposal(&tx, &linked, photo)?;
         tx.commit()?;
@@ -201,7 +204,11 @@ impl Store {
         let mut item = draft.clone();
         item.disposal_parts = previous.map(|old| old.disposal_parts).unwrap_or_default();
         if item.category != Category::Keyboard {
-            if item.disposed() && (!item.mounted.is_empty() || !item.cap_links.is_empty()) {
+            if item.disposed()
+                && (!item.mounted.is_empty()
+                    || !item.cap_links.is_empty()
+                    || !item.pending_boards.is_empty())
+            {
                 return Err("장착 중인 부품은 먼저 키보드에서 분리해 주세요.".into());
             }
             return Self::save_item(tx, &item, photo);
@@ -215,6 +222,7 @@ impl Store {
             let id = Self::save_item(tx, &item, photo)?;
             item.id = Some(id);
             item.disposal_price = amount;
+            item.pending_switch_id = None;
             item.disposal_parts = std::mem::take(&mut item.mounted)
                 .into_iter()
                 .chain(
@@ -330,6 +338,10 @@ impl Store {
                 );
             }
             tx.execute("INSERT INTO mounts VALUES (?,?,?)", [b, s, n])?;
+            if item.category == Category::Switch {
+                tx.execute("UPDATE items SET info=json_remove(json_set(info,'$.switch_name',''),'$.pending_switch_id')
+                    WHERE id=? AND json_extract(info,'$.pending_switch_id') IS NOT NULL",[b])?;
+            }
         }
         // 기존 gallery.board 열은 모든 분류의 items.id를 참조한다.
         crate::gallery::save(tx, id, item)?;
@@ -369,6 +381,13 @@ impl Store {
     }
 
     pub fn delete(&self, id: i64) -> Result<()> {
+        if self
+            .0
+            .prepare("SELECT 1 FROM items WHERE json_extract(info,'$.pending_switch_id')=?")?
+            .exists([id])?
+        {
+            return Err("키보드에서 직접 입력한 스위치 이름을 먼저 지워 주세요.".into());
+        }
         if self
             .load()?
             .iter()
@@ -466,7 +485,7 @@ fn record_build(db: &Connection, board: i64) -> Result<()> {
     Ok(())
 }
 
-fn read_info(db: &Connection, id: i64) -> Result<Item> {
+pub(crate) fn read_info(db: &Connection, id: i64) -> Result<Item> {
     let json: String = db.query_row("SELECT info FROM items WHERE id=?", [id], |r| r.get(0))?;
     Ok(serde_json::from_str(&json)?)
 }
