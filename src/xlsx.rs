@@ -78,6 +78,9 @@ pub fn parse(bytes: &[u8]) -> Result<Plan, String> {
     } else {
         legacy::parse(&mut book)?
     };
+    for row in &mut plan.rows {
+        row.item.normalize_switch_pressures();
+    }
     validate(&mut plan);
     Ok(plan)
 }
@@ -207,7 +210,9 @@ fn detail(item: &mut Item, label: String, value: String) -> Result<(), String> {
     match label.as_str() {
         "" => return Err("항목 이름을 입력하세요.".into()),
         s if s == a => item.spec = value,
-        s if s == b => item.variant = value,
+        s if s == b && (item.category != Category::Switch || item.variant.is_empty()) => {
+            item.variant = value
+        }
         "커스텀" => {
             item.custom = match value.as_str() {
                 "예" => true,
@@ -227,7 +232,7 @@ fn detail(item: &mut Item, label: String, value: String) -> Result<(), String> {
             }
         }
         "색상" => item.color = value,
-        "바닥압 (gf)" => item.bottom_out = value,
+        "바닥압 (gf)" if item.bottom_out.is_empty() => item.bottom_out = value,
         "결합 방식" => item.mount = value,
         "폼 및 하우징 튜닝" => item.tuning = value,
         "보강판" => item.plate = value,

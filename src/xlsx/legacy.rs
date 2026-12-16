@@ -152,7 +152,9 @@ fn map_row(
             "배열" | "레이아웃" | "layout" if item.category == Category::Keyboard => {
                 item.spec = value
             }
-            "하우징" | "하우징재질" => item.variant = value,
+            "하우징" | "하우징재질" if item.category == Category::Keyboard => {
+                item.variant = value
+            }
             "장착키캡" | "키캡" => item.keycaps = value,
             "스위치정보" | "장착스위치" | "스위치" => item.switch_name = value,
             "결합방식" | "마운트" => item.mount = value,
@@ -168,12 +170,16 @@ fn map_row(
                 }
                 item.spec = value;
             }
-            "입력압" | "작동압" | "작동압(gf)" | "키압" => item.variant = value,
-            "바닥압" | "바닥압(gf)" => item.bottom_out = value,
-            "프로파일" | "조형" | "조형(sculpt)" | "종류" | "spec" => item.spec = value,
-            "재질" | "재질타입" | "컬러웨이" | "규격" | "규격/색상" | "variant" => {
+            "키압" if item.category == Category::Switch && item.variant.is_empty() => {
                 item.variant = value
             }
+            "프로파일" | "조형" | "조형(sculpt)" | "종류" | "spec" => item.spec = value,
+            "재질" | "재질타입" | "컬러웨이" | "규격" | "규격/색상"
+                if item.category != Category::Switch =>
+            {
+                item.variant = value
+            }
+            "variant" => item.variant = value,
             // 상태, 체결 키보드, 단가 등은 보관하되 이름으로 재고 관계를 추정하지 않는다.
             _ => item.extra.push((labels[i].clone(), value)),
         }

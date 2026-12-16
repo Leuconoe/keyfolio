@@ -23,7 +23,7 @@ pub struct Preview {
     pub errors: Vec<String>,
 }
 
-fn identity(i: &Item) -> [String; 7] {
+fn identity(i: &Item) -> [String; 8] {
     let custom = if i.custom { "custom" } else { "" };
     [
         i.category.label(),
@@ -31,6 +31,7 @@ fn identity(i: &Item) -> [String; 7] {
         &i.name,
         &i.spec,
         &i.variant,
+        &i.bottom_out,
         &i.color,
         custom,
     ]

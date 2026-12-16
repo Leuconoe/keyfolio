@@ -55,6 +55,17 @@ function info(source) {
     throw new Error(invalid);
   }
   if (!item.name.trim()) throw new Error('품목명을 입력해 주세요.');
+  if (item.category === 'Switch') {
+    item.extra = item.extra.filter(([label, value]) => {
+      const key = label.toLowerCase().replace(/\s/g, '').replace(/\(gf?\)$/, '');
+      let field;
+      if (['작동압', '입력압', 'actuationforce'].includes(key)) field = 'variant';
+      else if (['바닥압', 'bottomoutforce', 'bottom-outforce'].includes(key)) field = 'bottom_out';
+      else return true;
+      if (!item[field].trim()) item[field] = value;
+      return value.trim() !== '' && item[field].trim() !== value.trim();
+    });
+  }
   if (item.purchase_date) {
     const date = new Date(item.purchase_date + 'T00:00:00Z');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(item.purchase_date) || item.purchase_date < '0001-01-01' ||

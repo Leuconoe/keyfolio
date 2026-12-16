@@ -69,6 +69,7 @@ KeyLab DB 열기 ↗|Open KeyLab DB ↗|打开 KeyLab DB ↗|開啟 KeyLab DB �
 값|Value|值|值|Valor
 제거|Remove|移除|移除|Remover
 + 사용자 항목 추가|+ Add custom field|+ 添加自定义字段|+ 新增自訂欄位|+ Adicionar campo personalizado
+사용자 항목|Custom fields|自定义字段|自訂欄位|Campos personalizados
 연결할 키캡 세트를 선택해 주세요.|Select a keycap set to link.|请选择要关联的键帽套装。|請選擇要連結的鍵帽組。|Selecione um jogo de teclas para vincular.
 연결할 스위치 수량을 입력하거나 스위치 연결을 해제해 주세요.|Enter the number of installed switches or turn off switch linking.|请输入安装的轴体数量，或取消轴体关联。|請輸入安裝的軸體數量，或取消軸體連結。|Informe a quantidade de switches instalados ou desative o vínculo.
 제조사 / 작가|Manufacturer / artist|制造商 / 作者|製造商 / 作者|Fabricante / artista

@@ -75,6 +75,7 @@ impl Store {
         while let Some(row) = rows.next()? {
             let id: i64 = row.get(0)?;
             let mut item: Item = serde_json::from_str(&row.get::<_, String>(1)?)?;
+            item.normalize_switch_pressures();
             item.id = Some(id);
             items.insert(id, item);
         }
