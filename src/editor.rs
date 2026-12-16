@@ -834,6 +834,26 @@ impl Editor {
             );
         });
         currencies(ui, &mut i.currency, &mut self.currency_manual);
+        ui.horizontal(|ui| {
+            let mut enabled = !i.purchase_date.is_empty();
+            ui.checkbox(&mut enabled, tr("구매일자"));
+            if enabled {
+                let mut date = i
+                    .purchase_date
+                    .parse::<jiff::civil::Date>()
+                    .unwrap_or_else(|_| jiff::ZonedDateTime::now().date());
+                ui.add(
+                    egui_extras::DatePickerButton::new(&mut date)
+                        .id_salt("purchase_date")
+                        .calendar_week(false)
+                        .show_icon(false),
+                );
+                i.purchase_date = date.to_string();
+            } else {
+                i.purchase_date.clear();
+                ui.colored_label(MUTED, tr("미입력"));
+            }
+        });
         if cat == Category::Keyboard {
             ui.separator();
             ui.horizontal(|ui| {
@@ -1106,6 +1126,7 @@ impl Editor {
                         rows.extend([
                             (tr("보관 위치"), item.location.clone()),
                             (tr("구매처"), item.seller.clone()),
+                            (tr("구매일자"), item.purchase_date.clone()),
                         ]);
                         if let Some(price) = item.price {
                             rows.push((

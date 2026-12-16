@@ -75,6 +75,8 @@ KeyLab DB 열기 ↗|Open KeyLab DB ↗|打开 KeyLab DB ↗|開啟 KeyLab DB �
 구분|Type|类别|類型|Tipo
 재고|Stock|库存|庫存|Estoque
 구매처|Seller|商家|賣家|Vendedor
+구매일자|Purchase date|购买日期|購買日期|Data da compra
+구매일자를 확인해 주세요.|Check the purchase date.|请检查购买日期。|請檢查購買日期。|Verifique a data da compra.
 빌드 변경 이력|Build history|组装变更记录|組裝變更紀錄|Histórico de montagem
 연결된 소장품|Linked items|关联物品|已連結的物品|Itens vinculados
 공유용 스냅샷|Share snapshot|分享快照|分享快照|Compartilhar imagem

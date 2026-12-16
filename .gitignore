@@ -29,6 +29,7 @@ Desktop.ini
 
 # 빌드 및 테스트 결과
 /target/
+/web/dist/
 node_modules/
 .wrangler/
 .dev.vars*

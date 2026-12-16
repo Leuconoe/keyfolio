@@ -71,6 +71,8 @@ pub struct Item {
     pub notes: String,
     pub quantity: i64,
     pub seller: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub purchase_date: String,
     pub price: Option<i64>,
     pub currency: String,
     #[serde(skip)]
@@ -122,6 +124,7 @@ impl Item {
             &self.location,
             &self.notes,
             &self.seller,
+            &self.purchase_date,
             &self.currency,
             &self.mount,
             &self.tuning,
@@ -178,6 +181,16 @@ impl Item {
         }
         if self.mounted.values().any(|&n| !(1..=999999).contains(&n)) || self.remaining() < 0 {
             return Err("장착 수량이 보유 수량을 초과했습니다.".into());
+        }
+        if !self.purchase_date.is_empty()
+            && !(self.purchase_date.len() == 10
+                && self.purchase_date.as_str() >= "0001-01-01"
+                && self
+                    .purchase_date
+                    .parse::<jiff::civil::Date>()
+                    .is_ok_and(|date| date.to_string() == self.purchase_date))
+        {
+            return Err("구매일자를 확인해 주세요.".into());
         }
         if self.price.is_some_and(|v| v < 0) {
             return Err("구매 금액은 0원 이상이어야 합니다.".into());

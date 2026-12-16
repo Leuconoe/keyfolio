@@ -60,6 +60,7 @@ h2{font-size:clamp(1.6rem,2.6vw,2.25rem);letter-spacing:-.035em}
 input{accent-color:var(--violet);width:100%;cursor:pointer;margin:22px 0}
 .install{background:#ede8fa}
 .install .button{margin-top:24px}
+.install p+p{margin-top:14px}
 ol{list-style:none;counter-reset:step;padding:0}
 li{counter-increment:step}
 ol li{position:relative;padding:4px 0 4px 50px}

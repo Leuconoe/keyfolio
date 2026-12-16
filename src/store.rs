@@ -10,58 +10,61 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub struct Store(pub(crate) Connection);
 
 impl Store {
+    #[cfg(target_os = "macos")]
+    pub fn open() -> Result<Self> {
+        // .app 번들은 업데이트 시 교체되므로 사용자 데이터는 번들 밖에 둔다.
+        let home = std::env::home_dir().ok_or("사용자 홈 폴더를 찾을 수 없습니다.")?;
+        Self::open_in(&Self::mac_data_dir(&home)?)
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn mac_data_dir(home: &std::path::Path) -> Result<std::path::PathBuf> {
+        if !home.is_absolute() {
+            return Err("사용자 홈 폴더의 절대 경로를 확인하세요.".into());
+        }
+        Ok(home.join("Library/Application Support/Keyfolio/data"))
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub fn open() -> Result<Self> {
         Self::open_beside(&std::env::current_exe()?)
     }
 
+    #[cfg(any(not(target_os = "macos"), test))]
     fn open_beside(executable: &std::path::Path) -> Result<Self> {
         let dir = executable
             .parent()
             .ok_or("로컬 저장 경로를 찾을 수 없습니다.")?
             .join("data");
+        Self::open_in(&dir)
+    }
+
+    fn open_in(dir: &std::path::Path) -> Result<Self> {
         let path = dir.join("collection.sqlite3");
         let open = || -> Result<Self> {
-            std::fs::create_dir_all(&dir)?;
+            std::fs::create_dir_all(dir)?;
             let db = Connection::open(&path)?;
             if db.is_readonly(rusqlite::MAIN_DB)? {
                 return Err("데이터베이스가 읽기 전용입니다.".into());
             }
             Self::init(db)
         };
-        open().map_err(|e|format!("Keyfolio 데이터를 열 수 없습니다.\n{}\n{}\n실행 파일과 data 폴더를 쓰기 가능한 위치에 두세요.",path.display(),e).into())
+        open().map_err(|e| {
+            let hint = if cfg!(target_os = "macos") {
+                "Application Support 폴더의 쓰기 권한을 확인하세요."
+            } else {
+                "실행 파일과 data 폴더를 쓰기 가능한 위치에 두세요."
+            };
+            format!(
+                "Keyfolio 데이터를 열 수 없습니다.\n{}\n{e}\n{hint}",
+                path.display()
+            )
+            .into()
+        })
     }
 
     pub(crate) fn init(db: Connection) -> Result<Self> {
-        db.execute_batch(
-            "PRAGMA foreign_keys=ON;
-          CREATE TABLE IF NOT EXISTS items(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT NOT NULL, photo BLOB
-          );
-          CREATE TABLE IF NOT EXISTS gallery(board INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, photo BLOB NOT NULL);
-          CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS collection_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-          INSERT OR IGNORE INTO collection_meta VALUES('notion_origin', lower(hex(randomblob(16))));
-          CREATE TABLE IF NOT EXISTS subgroups(
-            category TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(category,name)
-          );
-          CREATE TABLE IF NOT EXISTS keycap_links(
-            board INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE RESTRICT,
-            caps INTEGER NOT NULL REFERENCES items(id) ON DELETE RESTRICT
-          );
-          CREATE TABLE IF NOT EXISTS build_history(
-            id INTEGER PRIMARY KEY,
-            board INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-            saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            summary TEXT NOT NULL
-          );
-          CREATE INDEX IF NOT EXISTS history_by_board ON build_history(board,id);
-          CREATE TABLE IF NOT EXISTS mounts(
-            board INTEGER NOT NULL REFERENCES items(id) ON DELETE RESTRICT,
-            switches INTEGER NOT NULL REFERENCES items(id) ON DELETE RESTRICT,
-            qty INTEGER NOT NULL CHECK(qty>0),
-            PRIMARY KEY(board,switches)
-          );",
-        )?;
+        db.execute_batch(include_str!("schema.sql"))?;
         Ok(Self(db))
     }
 
@@ -381,6 +384,18 @@ fn read_info(db: &Connection, id: i64) -> Result<Item> {
 mod tests {
     use super::*;
     use crate::prebuilt::Prebuilt;
+
+    #[test]
+    fn mac_storage_is_in_the_users_application_support_directory() -> Result<()> {
+        let home = std::env::temp_dir().join("Keyfolio 사용자");
+        assert_eq!(
+            Store::mac_data_dir(&home)?.join("collection.sqlite3"),
+            home.join("Library/Application Support/Keyfolio/data/collection.sqlite3"),
+        );
+        assert!(Store::mac_data_dir(std::path::Path::new("")).is_err());
+        assert!(Store::mac_data_dir(std::path::Path::new("relative")).is_err());
+        Ok(())
+    }
 
     #[test]
     fn portable_database_and_settings_follow_the_executable() -> Result<()> {

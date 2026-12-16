@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#e9e1fb">
   <title>Keyfolio · 나만의 키보드 컬렉션</title>
-  <meta name="description" content="키보드, 스위치, 키캡, 아티산과 액세서리를 사진과 함께 기록하고 장착 수량과 남은 재고를 확인하는 Windows용 소장품 관리 앱입니다.">
+  <meta name="description" content="키보드, 스위치, 키캡, 아티산과 액세서리를 사진과 함께 기록하고 장착 수량과 남은 재고를 확인하는 웹·데스크톱 앱입니다.">
   <link rel="stylesheet" href="site.css">
   <script defer src="site.js"></script>
 </head>
@@ -33,10 +33,10 @@
         <div class="intro">
           <p class="eyebrow" lang="en">MY KEYBOARD ARCHIVE</p>
           <h1>나만의 키보드<br><span>컬렉션</span><svg viewBox="0 0 55 55" aria-hidden="true"><path d="M19 10Q21 29 38 31Q21 33 19 52Q17 33 0 31Q17 29 19 10M43 0Q44 10 54 11Q44 12 43 22Q42 12 32 11Q42 10 43 0"/></svg></h1>
-          <p class="lead">키보드 한 대부터 스위치 한 알까지.<br>조립한 구성과 남은 부품을 내 PC에 기록하세요.</p>
+          <p class="lead">키보드 한 대부터 스위치 한 알까지.<br>조립한 구성과 남은 부품을 내 기기에 기록하세요.</p>
           <div class="actions">
             <a class="button primary" href="#install">Windows에서 시작하기</a>
-            <a class="button" href="#demo">재고 계산 체험 <span aria-hidden="true">↓</span></a>
+            <a class="button" href="app/">웹에서 시작하기 <span aria-hidden="true">→</span></a>
           </div>
         </div>
         <img class="product" src="assets/hero.png" alt="보라색 하우징과 연두색 방향키가 있는 키보드, 스위치, 고양이 아티산" width="1536" height="1024" fetchpriority="high">
@@ -67,10 +67,12 @@
     <section class="install" id="install">
       <div class="wrap split">
         <div>
-          <p class="eyebrow">Windows · x64</p>
-          <h2>내 PC에서 시작하기</h2>
+          <p class="eyebrow">Windows · macOS · Web</p>
+          <h2>내 기기에서 시작하기</h2>
           <p>최신 릴리스의 Assets에서 <strong>windows-x64.zip</strong>으로 끝나는 파일을 받으세요. 쓰기 가능한 폴더에 압축을 풀고 <strong>keyfolio.exe</strong>를 실행하세요. 다른 PC로 옮길 때는 앱을 종료하고 <strong>data</strong> 폴더도 함께 복사하세요.</p>
-          <a class="button primary" href="https://github.com/Leuconoe/keyfolio/releases/latest">최신 Windows 버전 받기 ↗</a>
+          <p>Mac은 릴리스에 <strong>macos-universal.zip</strong>이 있으면 압축을 풀어 <strong>Keyfolio.app</strong>을 응용 프로그램 폴더로 옮기세요. Apple 공증 전이므로 실행이 차단될 수 있습니다.</p>
+          <p><a href="app/"><strong>웹 버전</strong></a>은 현재 브라우저에 저장됩니다. 다른 기기로 옮기려면 데이터 관리에서 DB를 내보내세요.</p>
+          <a class="button primary" href="https://github.com/Leuconoe/keyfolio/releases/latest">최신 데스크톱 버전 받기 ↗</a>
         </div>
         <ol>
           <li>소스에서 직접 빌드하려면 <a href="https://rustup.rs/">Rust와 Cargo</a>, Visual Studio의 C++ 데스크톱 빌드 도구를 설치하세요.</li>
