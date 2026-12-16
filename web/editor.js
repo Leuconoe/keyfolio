@@ -21,6 +21,34 @@ function priceUnits(text) {
   return amount
 }
 
+function wirePrice(input) {
+  let grouped = false
+  input.onbeforeinput = () => {
+    grouped = input.value.includes(',') && /^\d{1,3}(?:,\d{3})+(?:\.\d{0,4})?$/.test(input.value)
+  }
+  input.oninput = event => {
+    if (event.isComposing) return
+    const raw = input.value
+    const text = raw.trim()
+    // 잘못된 쉼표가 포함된 금액을 붙여넣으면 저장 시 기존 검증 오류를 표시한다.
+    const regroup = grouped && !event.data?.includes(',') &&
+      !(event.inputType === 'insertFromPaste' && event.data == null)
+    const [whole] = text.split('.')
+    const digits = whole.replaceAll(',', '')
+    const suffix = text.slice(whole.length)
+    try { priceUnits(regroup ? digits + suffix : text) } catch { return }
+    const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + suffix
+    if (raw === formatted) return
+    const count = raw.slice(0, input.selectionStart).replace(/[^\d.]/g, '').length
+    let caret = 0
+    for (let n = 0; n < count && caret < formatted.length; caret++) {
+      if (formatted[caret] !== ',') n++
+    }
+    input.value = formatted
+    input.setSelectionRange(caret, caret)
+  }
+}
+
 const keylabFields = {
   'Tactile Force': '택타일 압력', 'Pre-travel': '입력 지점', 'Total Travel': '총 이동 거리',
   'Stem Material': '스템 재질', 'Top Housing Material': '상부 하우징 재질',
@@ -386,6 +414,7 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
     section.querySelector('#add-field').onclick = () => addField(form).focus()
     if (data.category === 'Keyboard') wireBoard(form)
     if (data.category === 'Switch') wireKeylab(form)
+    wirePrice(el.price)
     showPhotos()
     el.files.onchange = () => {
       addPhotos(Array.from(el.files.files))

@@ -1,7 +1,7 @@
 use crate::i18n::tr;
 use crate::{
     home::{self, MUTED, VIOLET},
-    model::{Category, Item, MODES, money, parse_price},
+    model::{Category, Item, MODES, group_digits, money, parse_price},
     options,
     store::Store,
 };
@@ -10,6 +10,101 @@ use crate::{
     switch_import::{self, Imported},
 };
 use eframe::egui::*;
+
+fn price_input(ui: &mut Ui, value: &mut String) -> Response {
+    let grouped = value.contains(',') && parse_price(value).is_ok();
+    let response = home::input(
+        ui,
+        TextEdit::singleline(value)
+            .desired_width(150.)
+            .hint_text(tr("미입력")),
+    );
+    if !response.changed() {
+        return response;
+    }
+    // 입력한 쉼표는 검증하고, 기존에 표시했던 쉼표만 숫자 편집에 맞춰 재배치한다.
+    let inserted_comma = ui.input(|i| {
+        i.events
+            .iter()
+            .any(|event| matches!(event, Event::Paste(s) | Event::Text(s) if s.contains(',')))
+    });
+    let text = value.trim();
+    let (whole, suffix) = text.split_at(text.find('.').unwrap_or(text.len()));
+    let digits = whole.replace(',', "");
+    let check = if grouped && !inserted_comma {
+        format!("{digits}{suffix}")
+    } else {
+        text.to_owned()
+    };
+    if !matches!(parse_price(&check), Ok(Some(_))) {
+        return response;
+    }
+    // 소수점과 끝자리 0은 사용자가 입력한 그대로 유지한다.
+    let formatted = group_digits(&digits) + suffix;
+    if formatted != *value {
+        if let Some(mut state) = TextEdit::load_state(ui.ctx(), response.id)
+            && let Some(mut range) = state.cursor.char_range()
+        {
+            for cursor in [&mut range.primary, &mut range.secondary] {
+                let count = value
+                    .chars()
+                    .take(cursor.index.0)
+                    .filter(|c| c.is_ascii_digit() || *c == '.')
+                    .count();
+                cursor.index = formatted
+                    .bytes()
+                    .enumerate()
+                    .filter(|(_, b)| *b != b',')
+                    .take(count)
+                    .last()
+                    .map_or(0, |(i, _)| i + 1)
+                    .into();
+            }
+            state.cursor.set_char_range(Some(range));
+            TextEdit::store_state(ui.ctx(), response.id, state);
+        }
+        *value = formatted;
+        ui.ctx().request_repaint();
+    }
+    response
+}
+
+#[test]
+fn price_paste_groups_integer_and_keeps_decimal_editable() {
+    let ctx = Context::default();
+    let mut value = String::new();
+    let mut edit = |events| {
+        let input = RawInput {
+            events,
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| {
+            price_input(ui, &mut value).request_focus();
+        })
+        .drop_without_applying_deltas();
+        value.clone()
+    };
+    edit(vec![]);
+    assert_eq!(edit(vec![Event::Paste(" 1234567\r\n".into())]), "1,234,567");
+    assert_eq!(edit(vec![Event::Text("8".into())]), "12,345,678");
+    assert_eq!(edit(vec![Event::Text(".50".into())]), "12,345,678.50");
+    let replace = |text: &str| {
+        vec![
+            Event::Key {
+                key: Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            },
+            Event::Paste(text.into()),
+        ]
+    };
+    assert_eq!(edit(replace("1234.5600")), "1,234.5600");
+    assert_eq!(edit(replace("1,234.5600")), "1,234.5600");
+    assert_eq!(edit(replace("1,00")), "1,00");
+    assert_eq!(edit(replace("1234.12345")), "1234.12345");
+}
 
 pub fn primary(text: &str) -> Button<'_> {
     Button::new(
@@ -802,12 +897,7 @@ impl Editor {
                 home::input(ui, DragValue::new(&mut i.quantity).range(1..=999999));
             }
             ui.label(tr("총 구매가"));
-            home::input(
-                ui,
-                TextEdit::singleline(&mut self.price)
-                    .desired_width(128.)
-                    .hint_text(tr("미입력")),
-            );
+            price_input(ui, &mut self.price);
         });
         currencies(ui, &mut i.currency, &mut self.currency_manual);
         ui.horizontal(|ui| {
