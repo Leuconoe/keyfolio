@@ -1,5 +1,13 @@
 Excel 내보내기|Export to Excel|导出到 Excel|匯出至 Excel|Exportar para Excel
-사진을 제외한 소장품, 상세 사양, 장착 내역과 빌드 이력을 저장합니다. 구매가와 메모도 포함됩니다.|Save your collection, specs, installed parts and build history. The file includes purchase prices and notes but no photos.|保存藏品、详细规格、已安装部件和组装历史。文件包含购买价格和备注，不含照片。|儲存收藏、詳細規格、已安裝零件和組裝紀錄。檔案包含購入價格和備註，不含照片。|Salve a coleção, as especificações, as peças instaladas e o histórico de montagens. O arquivo inclui preços de compra e notas, sem fotos.
+품목별 대표 사진 한 장과 사양, 장착 내역, 빌드 이력, 구매 정보, 메모를 저장합니다.|Save one cover photo per item, specifications, installed parts, build history, purchase details and notes.|保存每件藏品的主图、规格、安装记录、组装历史、购买信息和备注。|儲存每件收藏的主圖、規格、安裝紀錄、組裝歷史、購買資訊和備註。|Salve uma foto de capa por item, especificações, peças instaladas, histórico, compras e notas.
+Excel 가져오기|Import from Excel|从 Excel 导入|從 Excel 匯入|Importar do Excel
+Keyfolio XLSX 또는 카테고리별 시트를 읽습니다. 기존 품목은 변경하지 않습니다.|Read a Keyfolio XLSX or category sheets. Existing items stay unchanged.|读取 Keyfolio XLSX 或分类工作表。不会修改现有藏品。|讀取 Keyfolio XLSX 或分類工作表。不會變更現有收藏。|Leia um XLSX do Keyfolio ou planilhas por categoria. Os itens existentes não serão alterados.
+XLSX 파일 선택|Choose XLSX file|选择 XLSX 文件|選擇 XLSX 檔案|Escolher arquivo XLSX
+중복 후보와 연결된 품목도 새로 추가|Also add potential duplicates and their linked items as new items|将可能重复的藏品及关联藏品也作为新藏品添加|將可能重複的收藏和關聯收藏也新增為新項目|Também adicionar possíveis duplicatas e itens vinculados como novos
+추가 {n}건 · 제외 {skip}건 · 대표 사진 {photos}장 · 오류 {errors}건|Add {n} · Skip {skip} · Photos {photos} · Errors {errors}|新增 {n} · 跳过 {skip} · 主图 {photos} · 错误 {errors}|新增 {n} · 略過 {skip} · 主圖 {photos} · 錯誤 {errors}|Adicionar {n} · Ignorar {skip} · Fotos {photos} · Erros {errors}
+제외|Skip|跳过|略過|Ignorar
+확인한 품목 추가|Add reviewed items|添加已确认的藏品|新增已確認的收藏|Adicionar itens revisados
+{n}개 품목을 추가했습니다.|Added {n} items.|已添加 {n} 件藏品。|已新增 {n} 件收藏。|{n} itens adicionados.
 XLSX 저장|Save XLSX|保存 XLSX|儲存 XLSX|Salvar XLSX
 저장 완료 · {path}|Saved · {path}|已保存 · {path}|已儲存 · {path}|Arquivo salvo · {path}
 저장 실패 · {error}|Could not save · {error}|保存失败 · {error}|儲存失敗 · {error}|Falha ao salvar · {error}

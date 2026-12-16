@@ -4,6 +4,9 @@ version = "0.3.0"
 edition = "2024"
 
 [dependencies]
+calamine = "0.40"
+quick-xml = "0.42"
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 blake3 = "1"
 ab_glyph = "0.2"
 rust_xlsxwriter = "0.106"

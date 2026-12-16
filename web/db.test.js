@@ -14,6 +14,41 @@ const images = [Uint8Array.of(0xff, 0xd8, 0xff), Uint8Array.of(1, 2, 3)];
 
 test.beforeEach(() => { globalThis.indexedDB = new IDBFactory(); });
 
+test('엑셀 파일 안의 ID를 새 ID로 변환하며 등록 중 오류가 생기면 전부 취소한다', async () => {
+  const db = await open();
+  const original = await db.save(item('Artisan','기존 품목'));
+  const plan = { errors:[], rows:[
+    {key:'1',item:item('Switch','리니어',90),photo:images[0],links:[],history:[]},
+    {key:'2',item:board,links:[['1',67]],history:[['2024-02-29 12:34:56','최초 구성']]},
+  ]};
+  assert.equal(await db.importSheet(plan),2);
+  const [kb,sw,old] = db.items();
+  assert.equal(old.id,original);
+  assert.equal(kb.mounted[sw.id],67);
+  assert.deepEqual(db.cover(sw.id),images[0]);
+  assert.equal(db.history(kb.id)[0].summary,'최초 구성');
+  const before = db.exportBytes();
+  plan.rows[1].links[0][1] = 91;
+  await assert.rejects(db.importSheet(plan), /초과/);
+  assert.deepEqual(db.exportBytes(),before);
+  db.close();
+});
+
+test('모든 분류에서 여러 사진을 저장하고 대표 사진을 바꿀 수 있다', async () => {
+  const db = await open();
+  for (const category of ['Keyboard','Switch','Keycaps','Artisan','Accessory']) {
+    const draft = item(category, category);
+    const id = await db.save(draft, images);
+    assert.deepEqual(db.photos(id), images);
+    await db.save({...draft, id}, [...images].reverse());
+    assert.deepEqual(db.cover(id), images[1]);
+    assert.deepEqual(db.photos(id)[1], images[0]);
+    await db.remove(id);
+    assert.deepEqual(db.photos(id), []);
+  }
+  db.close();
+});
+
 test('구매일자는 선택 사항이며 실제로 존재하는 날짜만 저장한다', async () => {
   const db = await open();
   await assert.rejects(db.save({...board, purchase_date:'2025-02-29'}), /구매일자/);

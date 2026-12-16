@@ -1,13 +1,21 @@
-import { mkdirSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, cpSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const out = 'dist/app'
 mkdirSync(out, {recursive: true})
+const target = 'wasm32-unknown-unknown'
+const local = 'xlsx/target/bin/wasm-bindgen' + (process.platform === 'win32' ? '.exe' : '')
+execFileSync('cargo', ['build','--locked','--release','--target',target,'--target-dir','xlsx/target',
+  '--manifest-path','xlsx/Cargo.toml'], {stdio:'inherit'})
+execFileSync(existsSync(local) ? local : 'wasm-bindgen', [
+  'xlsx/target/' + target + '/release/keyfolio_xlsx.wasm', '--target','web','--no-typescript','--out-dir',out
+], {stdio:'inherit'})
 for (const file of ['index.html', 'site.css', 'site.js', 'assets']) {
   cpSync('../docs/' + file, 'dist/' + file, {recursive: true})
 }
-for (const file of ['index.html', 'app.css', 'app.js', 'editor.js', 'db.js', 'shared.js']) {
+for (const file of ['index.html', 'app.css', 'app.js', 'editor.js', 'db.js', 'shared.js', 'import-worker.js']) {
   cpSync(file, out + '/' + file)
 }
 cpSync('../src/schema.sql', out + '/schema.sql')

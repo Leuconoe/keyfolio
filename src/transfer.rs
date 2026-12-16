@@ -64,11 +64,26 @@ fn export(path: &Path, items: &[Item], store: &Store) -> Result<(), Box<dyn std:
             ("보관 위치", 24),
             ("메모", 55),
             ("구매일자", 16),
+            ("대표 사진", 20),
         ],
     )?;
     let date_format = Format::new().set_num_format("yyyy-mm-dd");
     for (idx, i) in items.iter().enumerate() {
         let row = idx as u32 + 1;
+        if let Some(id) = i.id
+            && let Some(bytes) = store.photo(id)?
+        {
+            let image = match rust_xlsxwriter::Image::new_from_buffer(&bytes) {
+                Ok(image) => image,
+                Err(_) => {
+                    let png = crate::photo::encode(image::load_from_memory(&bytes)?)?;
+                    rust_xlsxwriter::Image::new_from_buffer(&png)?
+                }
+            }
+            .set_scale_to_size(116, 76, true);
+            ws.set_row_height_pixels(row, 84)?
+                .insert_image_with_offset(row, 14, &image, 4, 4)?;
+        }
         let id = i.id.unwrap_or_default().to_string();
         strings(
             ws,
@@ -112,7 +127,7 @@ fn export(path: &Path, items: &[Item], store: &Store) -> Result<(), Box<dyn std:
             }
         }
     }
-    ws.autofilter(0, 0, (items.len() as u32).max(1), 13)?;
+    ws.autofilter(0, 0, (items.len() as u32).max(1), 14)?;
     let details = sheet(
         &mut book,
         "상세 사양",
@@ -500,7 +515,9 @@ impl Transfer {
     }
     pub fn show(&mut self, ui: &mut Ui, items: &[Item], store: &Store) {
         ui.heading(tr("Excel 내보내기"));
-        ui.label(tr("사진을 제외한 소장품, 상세 사양, 장착 내역과 빌드 이력을 저장합니다. 구매가와 메모도 포함됩니다."));
+        ui.label(tr(
+            "품목별 대표 사진 한 장과 사양, 장착 내역, 빌드 이력, 구매 정보, 메모를 저장합니다.",
+        ));
         if ui.button(tr("XLSX 저장")).clicked()
             && let Some(path) = rfd::FileDialog::new()
                 .set_file_name("Keyfolio.xlsx")
@@ -690,6 +707,86 @@ mod tests {
             notion_id("https://notion.so/team/abc0123456789abcdef0123456789abcdef?v=test").unwrap(),
             "0123456789abcdef0123456789abcdef"
         );
+    }
+    #[test]
+    fn xlsx_restores_cover_build_and_links_without_overwriting_stock() {
+        let blank = || Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+        let mut source = blank();
+        let png = |color| {
+            crate::photo::encode(image::DynamicImage::ImageRgba8(
+                image::RgbaImage::from_pixel(20, 10, image::Rgba(color)),
+            ))
+            .unwrap()
+        };
+        let cover = png([122, 100, 220, 255]);
+        let mut switches = Item::new(Category::Switch);
+        switches.name = "리니어".into();
+        switches.quantity = 90;
+        switches.gallery.push(png([200, 100, 50, 255]));
+        switches.price = Some(12345678);
+        switches.currency = "CNY".into();
+        switches.purchase_date = "2024-02-29".into();
+        switches.extra.push(("스프링".into(), "20mm".into()));
+        let sid = source.save(&switches, Some(&cover)).unwrap();
+        let mut caps = Item::new(Category::Keycaps);
+        caps.name = "PBT".into();
+        let cid = source.save(&caps, None).unwrap();
+        let mut board = Item::new(Category::Keyboard);
+        board.name = "65%".into();
+        board.modes = [true; 3];
+        board.cap_links.insert(cid);
+        board.mounted.insert(sid, 67);
+        let bid = source.save(&board, None).unwrap();
+        board.id = Some(bid);
+        board.mounted.insert(sid, 68);
+        source.save(&board, None).unwrap();
+        let file =
+            std::env::temp_dir().join(format!("keyfolio-roundtrip-{}.xlsx", std::process::id()));
+        export(&file, &source.load().unwrap(), &source).unwrap();
+        let bytes = std::fs::read(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        let mut dest = blank();
+        let mut existing = Item::new(Category::Artisan);
+        existing.name = "기존 품목".into();
+        dest.save(&existing, None).unwrap();
+        let plan = crate::sheet_plan::read(&bytes, &dest.load().unwrap()).unwrap();
+        assert!(plan.errors.is_empty(), "{:?}", plan.errors);
+        assert_eq!(dest.import_sheet(&plan, false).unwrap(), 3);
+        let items = dest.load().unwrap();
+        let sw = items
+            .iter()
+            .find(|i| i.category == Category::Switch)
+            .unwrap();
+        let keyboard = items
+            .iter()
+            .find(|i| i.category == Category::Keyboard)
+            .unwrap();
+        let id = sw.id.unwrap();
+        assert_ne!(sid, id);
+        assert_eq!(dest.photo(id).unwrap(), Some(cover));
+        assert!(crate::gallery::load(&dest, id).unwrap().is_empty());
+        assert_eq!(sw.remaining(), 22);
+        assert_eq!(sw.price, switches.price);
+        assert_eq!(sw.extra, switches.extra);
+        assert_eq!(sw.purchase_date, switches.purchase_date);
+        assert_eq!(keyboard.mounted[&id], 68);
+        assert_eq!(keyboard.cap_links.len(), 1);
+        assert_eq!(keyboard.modes, [true; 3]);
+        assert_eq!(
+            dest.history(keyboard.id.unwrap()).unwrap(),
+            source.history(bid).unwrap()
+        );
+        let mut duplicates = crate::sheet_plan::read(&bytes, &items).unwrap();
+        assert_eq!(dest.import_sheet(&duplicates, false).unwrap(), 0);
+        duplicates
+            .rows
+            .last_mut()
+            .unwrap()
+            .row
+            .links
+            .push(("missing".into(), 1));
+        assert!(dest.import_sheet(&duplicates, true).is_err());
+        assert_eq!(dest.load().unwrap(), items);
     }
     #[test]
     fn workbook_export() {

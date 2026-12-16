@@ -13,12 +13,16 @@ mod prebuilt;
 mod report;
 mod settings;
 mod setup;
+mod sheet_import;
+mod sheet_photos;
+mod sheet_plan;
 mod store;
 mod switch_import;
 #[cfg(test)]
 mod tests;
 mod transfer;
 mod views;
+mod xlsx;
 
 use editor::{Editor, Outcome};
 use eframe::egui::*;

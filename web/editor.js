@@ -125,8 +125,8 @@ function formBody(category, data, items, groups) {
   </div>
   <h3>사진</h3>
   <div class="photos"></div>
-  <input type="file" name="files" aria-label="사진 선택" accept="image/jpeg,image/png,image/webp" ${board ? 'multiple' : ''}>
-  <p class="muted">${board ? '여러 장을 선택하거나 ' : ''}복사한 이미지를 붙여넣을 수 있습니다.</p>
+  <input type="file" name="files" aria-label="사진 선택" accept="image/jpeg,image/png,image/webp" multiple>
+  <p class="muted">여러 장을 선택하거나 복사한 이미지를 붙여넣을 수 있습니다.</p>
   ${sw ? `<details open><summary>KeyLab DB 자동 입력</summary>
     <p><a href="https://www.keylabdb.com/en/switches" target="_blank" rel="noopener noreferrer">KeyLab DB 열기 ↗</a></p>
     <p>영문 상세 페이지의 본문 전체를 복사한 뒤 붙여넣으세요.</p>
@@ -284,7 +284,7 @@ function wireKeylab(form) {
 
 export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
   let data = item ?? { category: category || 'Keyboard', currency: 'KRW', quantity: 1 }
-  let photos = item ? db.photos(item.id) : []
+  const photos = item ? db.photos(item.id) : []
   let urls = []
   let busy = false
   const title = item ? '소장품 수정' : '소장품 등록'
@@ -357,7 +357,7 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
     try {
       const batch = []
       for (const file of files) batch.push(await compress(file))
-      photos = data.category === 'Keyboard' ? [...photos, ...batch] : batch.slice(0, 1)
+      photos.push(...batch)
       showPhotos()
     } catch {
       error.textContent = '사진을 읽을 수 없습니다. JPG, PNG 또는 WebP 파일을 확인해 주세요.'
@@ -388,11 +388,6 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
       el.files.value = ''
     }
     el.category.onchange = () => {
-      if (photos.length > 1 && !confirm('카테고리를 바꾸면 대표 사진 한 장만 남습니다. 계속할까요?')) {
-        el.category.value = data.category
-        return
-      }
-      photos = photos.slice(0, 1)
       data = { category: el.category.value, quantity: el.quantity?.value || 1 }
       for (const key of ['name', 'maker', 'location', 'seller', 'currency', 'notes', 'purchase_date']) data[key] = el[key].value
       const price = el.price.value

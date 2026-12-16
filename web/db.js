@@ -163,7 +163,6 @@ function saveItem(db, source, photos) {
   if (id != null && old?.category !== item.category) throw new Error('저장한 품목의 분류는 변경할 수 없습니다.');
   const affected = old ? (board ? [id] : [...old.cap_links, ...Object.keys(old.mounted).map(Number)]) : [];
   for (const b of affected) record(db, before, b);
-  if (!board && photos?.length > 1) throw new Error('키보드만 사진을 여러 장 등록할 수 있습니다.');
   if (photos?.some(p => !(p instanceof Uint8Array) || !p.length)) throw new Error('사진을 확인하세요.');
   const json = JSON.stringify(item);
   if (old) db.run('UPDATE items SET info=? WHERE id=?', [json, id]);
@@ -199,6 +198,45 @@ function saveItem(db, source, photos) {
   const after = inventory(db);
   for (const b of affected) record(db, after, b);
   return id;
+}
+
+// 검증된 파일의 ID만 새 DB ID로 변환한다. 기존 품목을 연결하거나 갱신하지 않는다.
+function importSheet(db, plan, includeDuplicates) {
+  if (plan.errors.length) throw new Error('오류가 있는 파일은 등록할 수 없습니다.')
+  const added = plan.rows.filter(row => !row.skip || includeDuplicates)
+  const ids = new Map()
+  db.run('BEGIN')
+  for (const row of added) {
+    if (ids.has(row.key)) throw new Error('파일 내 ID가 중복됩니다.')
+    const item = info(row.item)
+    db.run('INSERT INTO items(info,photo) VALUES(?,?)', [JSON.stringify(item), row.photo ?? null])
+    const id = rows(db, 'SELECT last_insert_rowid()')[0][0]
+    ids.set(row.key, {id, category:item.category})
+    if (item.subgroup) {
+      db.run('INSERT OR IGNORE INTO subgroups VALUES (?,?)', [JSON.stringify(item.category), item.subgroup])
+    }
+  }
+  for (const row of added) {
+    const board = ids.get(row.key).id
+    for (const [key,qty] of row.links) {
+      const part = ids.get(key)
+      if (!part) throw new Error('장착할 부품을 찾을 수 없습니다.')
+      if (part.category === 'Keycaps') db.run('INSERT INTO keycap_links VALUES (?,?)', [board,part.id])
+      else db.run('INSERT INTO mounts VALUES (?,?,?)', [board,part.id,qty])
+    }
+  }
+  const current = inventory(db)
+  for (const row of added) {
+    if (row.item.category !== 'Keyboard') continue
+    const board = ids.get(row.key).id
+    if (!row.history.length) record(db, current, board)
+    for (const [date,summary] of [...row.history].reverse()) {
+      db.run("INSERT INTO build_history(board,saved_at,summary) VALUES (?,datetime(?,'utc'),?)",
+        [board,date,summary])
+    }
+  }
+  db.run('COMMIT')
+  return added.length
 }
 
 export async function openCollection(SQL, schema) {
@@ -265,6 +303,7 @@ export async function openCollection(SQL, schema) {
     history: id => rows(db, "SELECT datetime(saved_at,'localtime'),summary FROM build_history WHERE board=? ORDER BY id DESC", [id])
       .map(([saved_at, summary]) => ({ saved_at, summary })),
     save: (item, photos) => commit(next => saveItem(next, item, photos)),
+    importSheet: (plan, includeDuplicates = false) => commit(next => importSheet(next, plan, includeDuplicates)),
     remove: id => commit(next => {
       const item = inventory(next).get(id);
       if (!item) throw new Error('이미 삭제된 품목입니다.');
