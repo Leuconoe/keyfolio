@@ -3,6 +3,7 @@ Excel 내보내기|Export to Excel|导出到 Excel|匯出至 Excel|Exportar para
 Excel 가져오기|Import from Excel|从 Excel 导入|從 Excel 匯入|Importar do Excel
 Keyfolio XLSX 또는 카테고리별 시트를 읽습니다. 기존 품목은 변경하지 않습니다.|Read a Keyfolio XLSX or category sheets. Existing items stay unchanged.|读取 Keyfolio XLSX 或分类工作表。不会修改现有藏品。|讀取 Keyfolio XLSX 或分類工作表。不會變更現有收藏。|Leia um XLSX do Keyfolio ou planilhas por categoria. Os itens existentes não serão alterados.
 XLSX 파일 선택|Choose XLSX file|选择 XLSX 文件|選擇 XLSX 檔案|Escolher arquivo XLSX
+엑셀 양식 다운로드|Download Excel template|下载 Excel 模板|下載 Excel 範本|Baixar modelo do Excel
 중복 후보와 연결된 품목도 새로 추가|Also add potential duplicates and their linked items as new items|将可能重复的藏品及关联藏品也作为新藏品添加|將可能重複的收藏和關聯收藏也新增為新項目|Também adicionar possíveis duplicatas e itens vinculados como novos
 추가 {n}건 · 제외 {skip}건 · 대표 사진 {photos}장 · 오류 {errors}건|Add {n} · Skip {skip} · Photos {photos} · Errors {errors}|新增 {n} · 跳过 {skip} · 主图 {photos} · 错误 {errors}|新增 {n} · 略過 {skip} · 主圖 {photos} · 錯誤 {errors}|Adicionar {n} · Ignorar {skip} · Fotos {photos} · Erros {errors}
 제외|Skip|跳过|略過|Ignorar

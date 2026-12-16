@@ -213,6 +213,8 @@ function excel() {
   dialog.close()
   modal('Excel 가져오기', `
     <p>Keyfolio에서 내보낸 XLSX 또는 카테고리별 시트를 선택하세요. 품목마다 삽입된 사진 한 장을 가져옵니다. 기존 품목은 변경하지 않습니다.</p>
+    <p><a class="template" href="./Keyfolio-template.xlsx" download>엑셀 양식 다운로드</a></p>
+    <p>양식의 소장품 시트에 품목명과 분류를 입력하세요. 작성 안내 시트에서 예시를 볼 수 있습니다.</p>
     <input type="file" id="xlsx" accept=".xlsx" aria-label="XLSX 파일 선택">
     <p id="plan-summary" role="status"></p>
     <label class="check" hidden><input type="checkbox" id="duplicates">중복 후보와 연결된 품목도 새로 추가</label>
