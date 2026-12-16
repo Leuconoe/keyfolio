@@ -1606,7 +1606,7 @@ dependencies = [
 
 [[package]]
 name = "keyfolio"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ab_glyph",
  "arboard",
