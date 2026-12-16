@@ -12,6 +12,7 @@ pub struct Preferences {
     pub currency: String,
     pub start_list: bool,
     pub hide_purchase_totals: bool,
+    pub check_updates: bool,
     pub auto_photo: bool,
     pub snapshot: gallery::Options,
     pub signature: gallery::Signature,
@@ -27,6 +28,7 @@ impl Default for Preferences {
             currency: "KRW".into(),
             start_list: false,
             hide_purchase_totals: false,
+            check_updates: true,
             auto_photo: true,
             snapshot: gallery::COMPACT,
             signature: Default::default(),
@@ -78,6 +80,7 @@ fn legacy_report_endpoint_is_not_reused_or_saved() {
 #[derive(Default)]
 pub struct Settings {
     pub open: bool,
+    pub updater: crate::update::Updater,
     tutorial: Option<crate::setup::Tutorial>,
     tab: usize,
     report: report::Report,
@@ -153,6 +156,8 @@ impl Settings {
                         else{ui.label(tr("통화 코드 세 글자를 입력해 주세요."));}
                         ui.checkbox(&mut pref.auto_photo,tr("KeyLab DB 제품 사진 함께 가져오기"));
                         ui.label(tr("변경한 설정은 자동으로 저장됩니다."));
+                        ui.separator();
+                        self.updater.settings(ui,&mut pref.check_updates);
                     }
                     1=>{
                         restored=self.excel.show(ui,items,store);
@@ -167,6 +172,7 @@ impl Settings {
                             restored_pref.language=pref.language;
                             restored_pref.view=pref.view;
                             restored_pref.hide_purchase_totals=pref.hide_purchase_totals;
+                            restored_pref.check_updates=pref.check_updates;
                             restored_pref.tutorial_seen=pref.tutorial_seen;
                             restored_pref.signature=pref.signature.clone();
                             restored_pref.folder=pref.folder.clone();

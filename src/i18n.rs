@@ -53,6 +53,7 @@ const FILES: &[&str] = &[
     include_str!("../locales/report.txt"),
     include_str!("../locales/transfer.txt"),
     include_str!("../locales/drive.txt"),
+    include_str!("../locales/update.txt"),
 ];
 
 fn platform_label(label: &str) -> Cow<'_, str> {
