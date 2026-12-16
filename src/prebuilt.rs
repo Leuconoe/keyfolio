@@ -1,5 +1,5 @@
 use crate::i18n::tr;
-use eframe::egui::{DragValue, TextEdit, Ui};
+use eframe::egui::{DragValue, Ui};
 
 #[derive(Default, Clone)]
 pub struct Prebuilt {
@@ -9,20 +9,28 @@ pub struct Prebuilt {
 }
 
 impl Prebuilt {
-    pub fn show(&mut self, ui: &mut Ui) {
+    pub fn show(&mut self, ui: &mut Ui, items: &[crate::Item]) {
+        let switches = items
+            .iter()
+            .filter(|it| it.category == crate::Category::Switch);
         ui.horizontal_wrapped(|ui| {
-            ui.add(
-                TextEdit::singleline(&mut self.name)
-                    .hint_text(tr("기본 스위치 이름 *"))
-                    .desired_width(195.),
+            crate::editor::previous(
+                ui,
+                &mut self.name,
+                208.,
+                tr("기본 스위치 이름 *"),
+                switches.clone().map(|it| it.name.as_str()),
             );
-            ui.add(
-                TextEdit::singleline(&mut self.maker)
-                    .hint_text(tr("제조사"))
-                    .desired_width(158.),
+            crate::editor::previous(
+                ui,
+                &mut self.maker,
+                170.,
+                tr("제조사"),
+                switches.map(|it| it.maker.as_str()),
             );
             ui.label(tr("장착 수량 *"));
-            ui.add(
+            crate::home::input(
+                ui,
                 DragValue::new(&mut self.count)
                     .range(1..=999_999)
                     .clamp_existing_to_range(false)

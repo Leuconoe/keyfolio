@@ -87,3 +87,15 @@ PNG 저장|Save PNG|保存 PNG|儲存 PNG|Salvar PNG
 장착 중인 키캡 세트 수보다 적게 저장할 수 없습니다.|Quantity cannot be lower than the number of sets in use.|数量不得少于使用中的键帽套数。|數量不得少於使用中的鍵帽組數。|A quantidade não pode ser menor que o número de jogos em uso.
 키보드에서 연결된 키캡, 스위치 또는 액세서리를 해제하고 저장한 뒤 삭제해 주세요.|Unlink keycaps, switches or accessories from the keyboard and save before deleting.|删除前请取消键帽、轴体或配件与键盘的关联并保存。|刪除前請解除鍵帽、軸體或配件與鍵盤的連結並儲存。|Desvincule as teclas, switches ou acessórios do teclado e salve antes de excluir.
 장착할 키보드를 확인해 주세요.|Check the target keyboard.|请检查要安装的键盘。|請檢查要安裝的鍵盤。|Confira o teclado de destino.
+이전 입력값 검색|Find previous entries|查找以前的输入|搜尋先前輸入|Buscar entradas anteriores
+등록 내역에서 찾기|Find saved item|查找已添加的藏品|搜尋已新增的收藏|Buscar item salvo
+그리드|Grid|表格|表格|Grade
+섬네일|Thumbnails|缩略图|縮圖|Miniaturas
+디테일|Details|详情|詳細資料|Detalhes
+보기|View|查看|檢視|Ver
+수정 모드|Editing|编辑模式|編輯模式|Editando
+보기 모드|Read only|只读模式|唯讀模式|Somente leitura
+품목명|Item|名称|名稱|Item
+분류|Category|类别|類別|Categoria
+잔여 / 보유|Free / total|剩余 / 总计|剩餘 / 總計|Livre / total
+작업|Actions|操作|操作|Ações
