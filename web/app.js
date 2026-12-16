@@ -29,6 +29,8 @@ const links = item => [
   ...Object.entries(item.mounted).map(([id, qty]) => [byId.get(+id), qty]),
   ...item.cap_links.map(id => [byId.get(id), 1]),
 ]
+const pendingLinks = item => (item.pending_switch_id ? [item.pending_switch_id] : item.pending_boards)
+  .map(id => byId.get(id)).filter(Boolean)
 const used = item => item.category === 'Keycaps' ? item.cap_links.length :
   Object.values(item.mounted).reduce((a,b) => a+b, 0)
 const stock = item => ['Switch','Keycaps','Accessory'].includes(item.category)
@@ -81,6 +83,9 @@ function updateGroups() {
   if (groups.includes(current)) group.value = current
   render()
 }
+function toggleFilters(open) {
+  $('#filter-toggle').setAttribute('aria-expanded', String(open))
+}
 function route() {
   if (!db) return
   const [dest,key] = location.hash.slice(1).split('/')
@@ -96,8 +101,10 @@ function route() {
   $('#home').hidden = page !== 'home'
   $('#collection').hidden = page === 'home'
   $('#collection h2').textContent = page === 'purchases' ? '구매 내역' : '내 컬렉션'
-  $('#filters').innerHTML = page === 'list' ? Object.entries({'':'전체', ...categories}).map(([key,label]) =>
-    `<a href="#list${key ? '/'+key : ''}" ${category === key ? 'aria-current="page"' : ''}>${label}</a>`).join('') : ''
+  $('#filters').hidden = page !== 'list'
+  $('#filters').value = category
+  $('#filters').dataset.current = category
+  toggleFilters(false)
   if (page !== 'home') updateGroups()
   else clearPhotos()
   window.scrollTo({top:0,behavior:'instant'})
@@ -123,6 +130,8 @@ const thumbnails = new IntersectionObserver(entries => {
 function render() {
   const terms = search.value.toLowerCase().trim().split(/\s+/)
   const purchasing = page === 'purchases'
+  const active = [category,disposal.value,specFilter.value,group.value].filter(Boolean).length
+  $('#filter-toggle').textContent = active ? '필터 · '+active : '필터'
   const found = items.filter(item => {
     if ((category && item.category !== category) || (purchasing && item.price == null && item.disposal_price == null && !item.purchase_date) ||
         (disposal.value && (disposal.value === 'selling') !== (item.disposal_price != null)) ||
@@ -130,7 +139,7 @@ function render() {
         (specFilter.value && filterSpec(item) !== specFilter.value)) return false
     if (!terms[0]) return true
     const words = [categories[item.category], ...Object.values(item), ...specs(item).flat(),
-      specKeywords(item), ...links(item).flatMap(([other]) => [name(other),specKeywords(other)])].join(' ').toLowerCase()
+      specKeywords(item), ...links(item).flatMap(([other]) => [name(other),specKeywords(other)]), ...pendingLinks(item).map(name)].join(' ').toLowerCase()
     return terms.every(word => words.includes(word))
   })
   let summary = `${found.length}개 품목`
@@ -164,7 +173,7 @@ function render() {
     const description = [item.spec,item.variant,...links(item).map(([part,n]) => name(part)+' × '+n)].filter(Boolean)
     return `<button class="entry${item.hasPhoto ? ' with-photo' : ''}" data-id="${item.id}">
       <span class="picture ${item.category}">${item.hasPhoto ? `<img alt="" data-photo="${item.id}">` : ''}</span>
-      <span class="identity"><small>${esc([item.disposal_price != null && '처분중',item.subgroup || categories[item.category],item.purchase_date].filter(Boolean).join(' · '))}</small><strong>${esc(name(item))}</strong></span>
+      <span class="identity"><small>${esc([item.disposal_price != null && '처분중',(item.pending_switch_id || item.pending_boards.length>0) && '장착 수량 미입력',item.subgroup || categories[item.category],item.purchase_date].filter(Boolean).join(' · '))}</small><strong>${esc(name(item))}</strong></span>
       <span class="quantity">${inventory(item)}</span><span class="cost">${esc(price(item))}${item.disposal_price == null ? '' : '<br>처분 '+esc(money(item.disposal_price)+' '+item.disposal_currency)}</span>
       ${view.value === 'detail' ? `<span class="description">${esc(description.join(' · '))}</span>` : ''}
     </button>`
@@ -183,6 +192,7 @@ function detail(id) {
   const pictures = db.photos(id)
   clearGallery()
   const connected = links(item)
+  for (const other of pendingLinks(item)) connected.push([other,null])
   const history = item.category === 'Keyboard' ? db.history(id) : []
   const rows = [[item.category==='Artisan'?'제작자':'제조사',item.maker],['카테고리',categories[item.category]],['하위 분류',item.subgroup],
     ['보유 수량',inventory(item)],...specs(item),['구매 금액',price(item)],['구매처',item.seller],
@@ -192,7 +202,7 @@ function detail(id) {
     ${pictures.length ? `<div class="gallery">${pictures.map(bytes => `<img src="${photo(bytes,galleryUrls)}" alt="소장품 사진">`).join('')}</div>` : ''}
     <dl>${rows.map(row => pair(...row)).join('')}</dl>
     ${connected.length ? `<h3>${item.category==='Keyboard' ? '장착 부품' : '장착 키보드'}</h3><div class="row">
-    ${connected.map(([other,n]) => `<button data-id="${other.id}">${esc(name(other))} × ${n}</button>`).join('')}</div>` : ''}
+    ${connected.map(([other,n]) => `<button data-id="${other.id}">${esc(name(other))} ${n == null ? "· 장착 수량 미입력" : "× "+n}</button>`).join('')}</div>` : ''}
     ${history.length ? `<details><summary>빌드 변경 이력 · ${history.length}건</summary>
     ${history.map(h => `<p class="history"><small>${esc(h.saved_at)}</small>${esc(h.summary)}</p>`).join('')}</details>` : ''}`,
     '<button class="danger" id="delete">삭제</button><button class="primary" id="modify">수정</button>')
@@ -409,6 +419,24 @@ async function start() {
   })
   try { view.value = localStorage.getItem('keyfolio-view') || 'thumb' } catch {}
   if (!view.value) view.value = 'thumb'
+  $('#filters').replaceChildren(new Option('전체 분류',''), ...Object.entries(categories).map(([k,v])=>new Option(v,k)))
+  $('#filters').onchange = event => {
+    const key = event.target.value
+    location.hash = key ? '#list/'+key : '#list'
+  }
+  const compact = matchMedia('(max-width: 600px)')
+  const searchHint = search.placeholder
+  const updateHint = () => { search.placeholder = compact.matches ? '소장품 검색' : searchHint }
+  updateHint()
+  compact.addEventListener('change',updateHint)
+  const toggle = $('#filter-toggle')
+  toggle.onclick = () => toggleFilters(toggle.getAttribute('aria-expanded') !== 'true')
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.filter-picker')) toggleFilters(false)
+  })
+  $('.filter-picker').onkeydown = event => {
+    if (event.key === 'Escape') { toggleFilters(false); toggle.focus() }
+  }
   route()
   $('#main').hidden = false
   $('#loading').hidden = true

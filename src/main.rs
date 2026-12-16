@@ -5,6 +5,7 @@ mod editor;
 mod gallery;
 mod home;
 mod i18n;
+mod manual_switch;
 use i18n::tr;
 mod model;
 mod options;
@@ -115,7 +116,7 @@ impl App {
             restart,
             settings,
             art: Art::load(ctx)?,
-            items: store.load().map_err(|e| e.to_string())?,
+            items: store.load_collection().map_err(|e| e.to_string())?,
             groups: store.groups().map_err(|e| e.to_string())?,
             page: if pref.start_list {
                 Page::List(None)
@@ -183,103 +184,48 @@ impl App {
         } else {
             None
         };
-        ui.horizontal(|ui| {
-            ui.heading(if purchases {
-                tr("구매 내역")
-            } else {
-                tr("내 컬렉션")
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(editor::primary(tr("+ 소장품 등록"))).clicked() {
-                    self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
-                }
-                let search = crate::home::input(
-                    ui,
-                    TextEdit::singleline(&mut self.query)
-                        .desired_width(245.)
-                        .hint_text(tr("이름, 제조사, 배열, 타입 검색"))
-                        .margin(Margin::symmetric(10, 8)),
-                );
-                if self.focus {
-                    search.request_focus();
-                    self.focus = false;
-                }
-            });
-        });
-        ui.add_space(10.);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("보유 상태"));
-            ui.selectable_value(&mut self.disposal_filter, None, tr("전체"));
-            ui.selectable_value(&mut self.disposal_filter, Some(false), tr("보유중"));
-            ui.selectable_value(&mut self.disposal_filter, Some(true), tr("처분중"));
-        });
-        if !purchases {
-            ui.horizontal_wrapped(|ui| {
-                for value in std::iter::once(None).chain(Category::ALL.map(Some)) {
-                    if ui
-                        .selectable_label(cat == value, tr(value.map_or("전체", Category::label)))
-                        .clicked()
-                    {
-                        self.page = Page::List(value);
-                        self.subgroup.clear();
-                        self.spec_filter.clear();
-                    }
-                }
-            });
-            if let Some(c @ (Category::Keyboard | Category::Switch)) = cat {
-                let choices: BTreeMap<_, _> = self
-                    .items
-                    .iter()
-                    .filter(|i| i.category == c)
-                    .map(|i| (i.filter_spec(), i))
-                    .filter(|(s, _)| !s.is_empty())
-                    .collect();
-                if !choices.contains_key(self.spec_filter.as_str()) {
-                    self.spec_filter.clear();
-                }
-                if !choices.is_empty() {
-                    let all = tr(if c == Category::Keyboard {
-                        "모든 배열"
-                    } else {
-                        "모든 스위치 타입"
-                    });
-                    ComboBox::from_id_salt(("spec-filter", c as u8))
-                        .width(200.)
-                        .truncate()
-                        .selected_text(if self.spec_filter.is_empty() {
-                            all
-                        } else {
-                            self.spec_filter.as_str()
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.spec_filter, String::new(), all);
-                            let q = editor::filter_box(ui);
-                            for (option, item) in choices {
-                                if q.is_empty()
-                                    || item.spec_keywords().contains(&q)
-                                    || option.to_lowercase().contains(&q)
-                                {
-                                    ui.selectable_value(
-                                        &mut self.spec_filter,
-                                        option.to_owned(),
-                                        option,
-                                    );
-                                }
-                            }
-                        });
-                }
-            }
-            if let Some(cat) = cat
-                && self.groups.iter().any(|(c, _)| *c == cat)
-            {
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut self.subgroup, String::new(), tr("모든 하위 분류"));
-                    for (_, group) in self.groups.iter().filter(|(c, _)| *c == cat) {
-                        ui.selectable_value(&mut self.subgroup, group.clone(), group);
-                    }
+        let stock_rect = ui
+            .horizontal(|ui| {
+                ui.heading(if purchases {
+                    tr("구매 내역")
+                } else {
+                    tr("내 컬렉션")
                 });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.add(editor::primary(tr("+ 소장품 등록"))).clicked() {
+                        self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
+                    }
+                    let search = crate::home::input(
+                        ui,
+                        TextEdit::singleline(&mut self.query)
+                            .desired_width(245.)
+                            .hint_text(tr("이름, 제조사, 배열, 타입 검색"))
+                            .margin(Margin::symmetric(10, 8)),
+                    );
+                    if self.focus {
+                        search.request_focus();
+                        self.focus = false;
+                    }
+                    ui.available_rect_before_wrap()
+                })
+                .inner
+            })
+            .inner;
+        let choices = if let Some(c @ (Category::Keyboard | Category::Switch)) = cat {
+            let choices: BTreeMap<_, _> = self
+                .items
+                .iter()
+                .filter(|i| i.category == c)
+                .map(|i| (i.filter_spec(), i))
+                .filter(|(s, _)| !s.is_empty())
+                .collect();
+            if !choices.contains_key(self.spec_filter.as_str()) {
+                self.spec_filter.clear();
             }
-        }
+            choices
+        } else {
+            BTreeMap::new()
+        };
         let index: BTreeMap<_, _> = self.items.iter().map(|i| (i.id.unwrap(), i)).collect();
         let query = self.query.trim().to_lowercase();
         let mut filtered: Vec<_> = self
@@ -299,13 +245,25 @@ impl App {
                     && (i.matches(&self.query)
                         || tr(i.category.label()).to_lowercase().contains(&query)
                         || i.cap_links.iter().any(|id| index[id].matches(&self.query))
-                        || i.mounted.keys().any(|id| index[id].matches(&self.query)))
+                        || i.mounted
+                            .keys()
+                            .chain(i.pending_boards.iter())
+                            .chain(i.pending_switch_id.iter())
+                            .any(|id| index[id].matches(&self.query)))
             })
             .collect();
         if matches!(cat, Some(Category::Switch | Category::Accessory)) {
             let total: i64 = filtered.iter().map(|i| i.quantity).sum();
             let left: i64 = filtered.iter().map(|i| i.remaining()).sum();
-            ui.colored_label(VIOLET, i18n::stock(total, left));
+            let mut stock = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(stock_rect)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            let label = i18n::stock(total, left);
+            stock
+                .add(Label::new(RichText::new(&label).color(VIOLET)).truncate())
+                .on_hover_text(label);
         }
         if purchases {
             filtered.sort_by(|a, b| b.purchase_date.cmp(&a.purchase_date));
@@ -326,7 +284,120 @@ impl App {
             });
         }
         ui.add_space(8.);
-        if let Some(action) = views::toolbar(ui, &mut self.pref.view, &filtered) {
+        if let Some(action) = views::toolbar(ui, &mut self.pref.view, &filtered, |ui| {
+            ComboBox::from_id_salt("status-filter")
+                .width(98.)
+                .truncate()
+                .selected_text(tr(match self.disposal_filter {
+                    None => "전체 상태",
+                    Some(true) => "처분중",
+                    Some(false) => "보유중",
+                }))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.disposal_filter, None, tr("전체 상태"));
+                    ui.selectable_value(&mut self.disposal_filter, Some(false), tr("보유중"));
+                    ui.selectable_value(&mut self.disposal_filter, Some(true), tr("처분중"));
+                });
+            if purchases {
+                return;
+            }
+            ComboBox::from_id_salt("category-filter")
+                .height(286.)
+                .width(116.)
+                .truncate()
+                .selected_text(tr(cat.map_or("전체 분류", Category::label)))
+                .show_ui(ui, |ui| {
+                    for value in std::iter::once(None).chain(Category::ALL.map(Some)) {
+                        if ui
+                            .selectable_label(
+                                cat == value,
+                                tr(value.map_or("전체 분류", Category::label)),
+                            )
+                            .clicked()
+                        {
+                            self.page = Page::List(value);
+                            self.subgroup.clear();
+                            self.spec_filter.clear();
+                        }
+                    }
+                });
+            if let Some(c) = cat
+                && !choices.is_empty()
+            {
+                let all = tr(if c == Category::Keyboard {
+                    "모든 배열"
+                } else {
+                    "모든 스위치 타입"
+                });
+                ComboBox::from_id_salt(("spec-filter", c as u8))
+                    .width(128.)
+                    .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+                    .truncate()
+                    .selected_text(if self.spec_filter.is_empty() {
+                        all
+                    } else {
+                        self.spec_filter.as_str()
+                    })
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_value(&mut self.spec_filter, String::new(), all)
+                            .clicked()
+                        {
+                            ui.close();
+                        }
+                        let q = editor::filter_box(ui);
+                        for (option, item) in choices {
+                            if !q.is_empty()
+                                && !item.spec_keywords().contains(&q)
+                                && !option.to_lowercase().contains(&q)
+                            {
+                                continue;
+                            }
+                            if ui
+                                .selectable_value(&mut self.spec_filter, option.to_owned(), option)
+                                .clicked()
+                            {
+                                ui.close();
+                            }
+                        }
+                    });
+            }
+            if let Some(cat) = cat
+                && self.groups.iter().any(|(c, _)| *c == cat)
+            {
+                let all = tr("모든 하위 분류");
+                ComboBox::from_id_salt("group-filter")
+                    .width(126.)
+                    .truncate()
+                    .selected_text(if self.subgroup.is_empty() {
+                        all
+                    } else {
+                        &self.subgroup
+                    })
+                    .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_value(&mut self.subgroup, String::new(), all)
+                            .clicked()
+                        {
+                            ui.close();
+                        }
+                        let q = editor::filter_box(ui);
+                        for (_, group) in self
+                            .groups
+                            .iter()
+                            .filter(|(c, g)| *c == cat && g.to_lowercase().contains(&q))
+                        {
+                            if ui
+                                .selectable_value(&mut self.subgroup, group.clone(), group)
+                                .clicked()
+                            {
+                                ui.close();
+                            }
+                        }
+                    });
+            }
+        }) {
             self.open_item(ui.ctx(), action);
             return;
         }
@@ -413,6 +484,11 @@ impl App {
                                         ui.colored_label(VIOLET, tr(item.category.label()));
                                         if item.disposed() {
                                             ui.colored_label(Color32::DARK_RED, tr("처분중"));
+                                        }
+                                        if item.pending_switch_id.is_some()
+                                            || !item.pending_boards.is_empty()
+                                        {
+                                            ui.colored_label(MUTED, tr("장착 수량 미입력"));
                                         }
                                         if !item.subgroup.is_empty() {
                                             ui.colored_label(VIOLET, &item.subgroup);
@@ -641,7 +717,7 @@ impl App {
 
     fn reload(&mut self) {
         self.photos.clear();
-        match (self.store.load(), self.store.groups()) {
+        match (self.store.load_collection(), self.store.groups()) {
             (Ok(items), Ok(groups)) => {
                 self.items = items;
                 self.groups = groups;
