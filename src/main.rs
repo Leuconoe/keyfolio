@@ -1,12 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod autosync;
+mod drive;
 mod editor;
+mod gallery;
 mod home;
 mod model;
 mod options;
+mod photo;
+mod prebuilt;
+mod report;
+mod settings;
 mod store;
 mod switch_import;
 #[cfg(test)]
 mod tests;
+mod transfer;
 
 use editor::{Editor, Outcome};
 use eframe::egui::*;
@@ -23,6 +31,8 @@ enum Page {
 }
 
 struct App {
+    settings: settings::Settings,
+    pref: settings::Preferences,
     art: Art,
     store: Store,
     items: Vec<Item>,
@@ -38,35 +48,79 @@ struct App {
 impl App {
     fn new(ctx: &Context) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         home::theme(ctx);
-        let store = Store::open().map_err(|e| e.to_string())?;
+        let mut store = Store::open().map_err(|e| e.to_string())?;
+        let pref = settings::Preferences::load(&store);
+        let mut settings = settings::Settings::default();
+        let mut error = store
+            .0
+            .query_row(
+                "SELECT value FROM preferences WHERE key='exit_error'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .map(|msg| format!("지난 종료 시 동기화 실패 · {msg}"))
+            .unwrap_or_default();
+        if !error.is_empty() {
+            let _ = store
+                .0
+                .execute("DELETE FROM preferences WHERE key='exit_error'", []);
+        }
+        if pref.sync_enabled {
+            match autosync::sync(&mut store, &pref.folder) {
+                Ok(msg) => settings.status = msg,
+                Err(msg) => {
+                    settings.status = msg.clone();
+                    error = format!("Drive 동기화 보류 · {msg}");
+                }
+            }
+        }
         Ok(Self {
+            settings,
             art: Art::load(ctx)?,
             items: store.load().map_err(|e| e.to_string())?,
             groups: store.groups().map_err(|e| e.to_string())?,
+            page: if pref.start_list {
+                Page::List(None)
+            } else {
+                Page::Home
+            },
+            pref,
             store,
-            page: Page::Home,
             editor: None,
             photos: HashMap::new(),
             query: String::new(),
             subgroup: String::new(),
             focus: false,
-            error: String::new(),
+            error,
         })
     }
 
     fn edit(&mut self, ctx: &Context, item: Item) {
-        match Editor::new(ctx, item, &self.store) {
-            Ok(editor) => self.editor = Some(editor),
+        let mut item = item;
+        if item.id.is_none() {
+            item.currency.clone_from(&self.pref.currency);
+        }
+        match Editor::new(ctx, item, &self.store, &self.items) {
+            Ok(mut editor) => {
+                editor.options = self.pref.snapshot;
+                editor.auto_photo = self.pref.auto_photo;
+                self.editor = Some(editor);
+            }
             Err(e) => self.error = e.to_string(),
         }
     }
 
     fn navigate(&mut self, ctx: &Context, action: Action) {
+        if matches!(action, Action::Settings) {
+            self.settings.open = true;
+            return;
+        }
         self.subgroup.clear();
         self.query.clear();
         self.focus = matches!(action, Action::Search);
         match action {
             Action::Go(page) => self.page = page,
+            Action::Settings => {}
             Action::Search => self.page = Page::List(None),
             Action::Add => {
                 let cat = if let Page::List(Some(c)) = self.page {
@@ -141,9 +195,21 @@ impl App {
                     && (!purchases || i.price.is_some())
                     && (self.subgroup.is_empty() || self.subgroup == i.subgroup)
                     && (i.matches(&self.query)
+                        || i.cap_links.iter().any(|id| index[id].matches(&self.query))
                         || i.mounted.keys().any(|id| index[id].matches(&self.query)))
             })
             .collect();
+        if matches!(cat, Some(Category::Switch | Category::Accessory)) {
+            let total: i64 = filtered.iter().map(|i| i.quantity).sum();
+            let left: i64 = filtered.iter().map(|i| i.remaining()).sum();
+            ui.colored_label(
+                VIOLET,
+                format!(
+                    "총 보유 {total}개  ·  장착 {}개  ·  잔여 {left}개",
+                    total - left
+                ),
+            );
+        }
         if purchases {
             let mut totals = BTreeMap::<&str, i128>::new();
             for item in &filtered {
@@ -184,6 +250,7 @@ impl App {
             });
             return;
         }
+        let mut editing = false;
         let mut selected = None;
         ScrollArea::vertical().id_salt("records").show(ui, |ui| {
             for item in filtered {
@@ -197,7 +264,11 @@ impl App {
                         .show(ui, |ui| {
                             ui.set_min_width(ui.available_width());
                             ui.horizontal(|ui| {
-                                let (r, _) = ui.allocate_exact_size(vec2(92., 80.), Sense::hover());
+                                let (r, photo) =
+                                    ui.allocate_exact_size(vec2(92., 80.), Sense::click());
+                                if photo.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                                    selected = Some(item.clone());
+                                }
                                 if ui.is_rect_visible(r) {
                                     let texture = self.photos.entry(id).or_insert_with(|| {
                                         let bytes = self.store.photo(id).ok()??;
@@ -257,10 +328,14 @@ impl App {
                                             meta.push(s.clone());
                                         }
                                     }
-                                    if item.category == Category::Switch {
+                                    if matches!(
+                                        item.category,
+                                        Category::Switch | Category::Accessory
+                                    ) {
                                         meta.push(format!(
-                                            "보유 {}개 · 잔여 {}개",
+                                            "총 보유 {}개 · 장착 {}개 · 잔여 {}개",
                                             item.quantity,
+                                            item.quantity - item.remaining(),
                                             item.remaining()
                                         ));
                                     } else if item.quantity > 1 {
@@ -270,12 +345,30 @@ impl App {
                                         meta.push(item.seller.clone());
                                     }
                                     ui.colored_label(MUTED, meta.join("  ·  "));
-                                    if !item.mounted.is_empty() {
+                                    if !item.cap_links.is_empty() {
                                         ui.horizontal_wrapped(|ui| {
-                                            ui.label(if item.category == Category::Switch {
+                                            ui.label(if item.category == Category::Keycaps {
                                                 "장착 키보드"
                                             } else {
-                                                "장착 스위치"
+                                                "장착 키캡"
+                                            });
+                                            for other in &item.cap_links {
+                                                let target = index[other];
+                                                if ui
+                                                    .link(format!("{} (#{other})", target.name))
+                                                    .clicked()
+                                                {
+                                                    selected = Some(target.clone());
+                                                }
+                                            }
+                                        });
+                                    }
+                                    if !item.mounted.is_empty() {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.label(if item.category != Category::Keyboard {
+                                                "장착 키보드"
+                                            } else {
+                                                "장착 부품"
                                             });
                                             for (other, n) in &item.mounted {
                                                 let target = index[other];
@@ -294,6 +387,7 @@ impl App {
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if ui.button("수정").clicked() {
+                                        editing = true;
                                         selected = Some(item.clone());
                                     }
                                     if let Some(price) = item.price {
@@ -311,17 +405,28 @@ impl App {
         });
         if let Some(item) = selected {
             self.edit(ui.ctx(), item);
+            if let Some(editor) = &mut self.editor {
+                editor.read_only = !editing;
+            }
         }
     }
 
     fn screen(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let mut action = home::header(ui, self.page);
-        if self.editor.is_none() && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) {
+        if !self.settings.open
+            && self.editor.is_none()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K))
+        {
             action = Some(Action::Search);
         }
         if !self.error.is_empty() {
-            ui.colored_label(Color32::DARK_RED, &self.error);
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(Color32::DARK_RED, &self.error);
+                if ui.button("닫기").clicked() {
+                    self.error.clear();
+                }
+            });
         }
         if self.page == Page::Home {
             ScrollArea::vertical()
@@ -343,30 +448,77 @@ impl App {
         {
             self.navigate(&ctx, a);
         }
-        if let Some(editor) = &mut self.editor
-            && let Some(outcome) = editor.show(&ctx, &self.items, &self.groups, &mut self.store)
+        let prior = self.pref.clone();
+        if self.settings.open
+            && self
+                .settings
+                .show(&ctx, &mut self.pref, &self.items, &mut self.store)
         {
-            if !matches!(outcome, Outcome::Cancel) {
-                self.photos.clear();
-                match (self.store.load(), self.store.groups()) {
-                    (Ok(items), Ok(groups)) => {
-                        self.items = items;
-                        self.groups = groups;
-                        if editor.item.id.is_none() {
-                            self.page = Page::List(Some(editor.item.category));
-                            self.query.clear();
-                            self.subgroup.clear();
-                        }
+            self.reload();
+            self.page = Page::Home;
+        }
+        let mut show = None;
+        if let Some(editor) = &mut self.editor {
+            let outcome = editor.show(&ctx, &self.items, &self.groups, &mut self.store);
+            self.pref.snapshot = editor.options;
+            if let Some(target) = editor.navigate.take() {
+                show = Some(target);
+            }
+            if let Some(result) = outcome {
+                let id = editor.item.id;
+                let cat = editor.item.category;
+                if editor.from_view && !editor.read_only && !matches!(result, Outcome::Deleted) {
+                    show = id;
+                }
+                self.editor = None;
+                if !matches!(result, Outcome::Cancel) {
+                    self.reload();
+                    if id.is_none() {
+                        self.page = Page::List(Some(cat));
+                        self.query.clear();
+                        self.subgroup.clear();
                     }
-                    (Err(e), _) | (_, Err(e)) => self.error = e.to_string(),
                 }
             }
-            self.editor = None;
+        }
+        if let Some(id) = show
+            && let Some(target) = self.items.iter().find(|x| x.id == Some(id)).cloned()
+        {
+            self.edit(&ctx, target);
+            if let Some(editor) = &mut self.editor {
+                editor.read_only = true;
+            }
+        }
+        if self.pref != prior
+            && let Err(e) = self.pref.save(&self.store)
+        {
+            self.error = e;
+        }
+    }
+
+    fn reload(&mut self) {
+        self.photos.clear();
+        match (self.store.load(), self.store.groups()) {
+            (Ok(items), Ok(groups)) => {
+                self.items = items;
+                self.groups = groups;
+            }
+            (Err(e), _) | (_, Err(e)) => self.error = e.to_string(),
         }
     }
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self) {
+        if self.pref.sync_enabled
+            && let Err(message) = autosync::sync(&mut self.store, &self.pref.folder)
+        {
+            let _ = self.store.0.execute(
+                "INSERT OR REPLACE INTO preferences VALUES ('exit_error',?)",
+                [message],
+            );
+        }
+    }
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         CentralPanel::default()
             .frame(Frame::new().fill(ui.visuals().panel_fill))

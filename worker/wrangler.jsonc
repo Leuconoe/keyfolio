@@ -1,0 +1,11 @@
+{
+  "name": "keyfolio-reports",
+  "main": "index.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ratelimits": [
+    { "name": "REPORT_LIMIT", "namespace_id": "463102", "simple": { "limit": 2, "period": 60 } },
+    { "name": "TOTAL_LIMIT", "namespace_id": "463103", "simple": { "limit": 10, "period": 60 } }
+  ]
+}

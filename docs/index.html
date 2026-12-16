@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#e9e1fb">
+  <title>Keyfolio · 나만의 키보드 컬렉션</title>
+  <meta name="description" content="키보드, 스위치, 키캡, 아티산과 액세서리를 사진과 함께 기록하고 장착 수량과 남은 재고를 확인하는 Windows용 소장품 관리 앱입니다.">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">본문으로 이동</a>
+  <header class="wrap">
+    <a href="#top" class="logo"><i aria-hidden="true"></i>Keyfolio</a>
+    <nav aria-label="페이지 메뉴">
+      <a href="#collection">주요 기능</a>
+      <a href="#install">설치 안내</a>
+      <a href="https://github.com/Leuconoe/keyfolio/issues/new">이슈 등록 ↗</a>
+    </nav>
+    <a class="coffee" href="https://marpple.shop/kr/pure_snow">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Zm14 1h2a3 3 0 0 1 0 6h-2M2 22h17M6 2v2m4-2v2m4-2v2"/></svg>
+      커피 한잔 사주기
+    </a>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap">
+        <div class="intro">
+          <p class="eyebrow" lang="en">MY KEYBOARD ARCHIVE</p>
+          <h1>나만의 키보드<br><span>컬렉션</span><svg viewBox="0 0 55 55" aria-hidden="true"><path d="M19 10Q21 29 38 31Q21 33 19 52Q17 33 0 31Q17 29 19 10M43 0Q44 10 54 11Q44 12 43 22Q42 12 32 11Q42 10 43 0"/></svg></h1>
+          <p class="lead">키보드 한 대부터 스위치 한 알까지.<br>조립한 구성과 남은 부품을 내 PC에 기록하세요.</p>
+          <div class="actions">
+            <a class="button primary" href="#install">Windows에서 시작하기</a>
+            <a class="button" href="#demo">재고 계산 체험 <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <img class="product" src="assets/hero.png" alt="보라색 하우징과 연두색 방향키가 있는 키보드, 스위치, 고양이 아티산" width="1536" height="1024" fetchpriority="high">
+      </div>
+    </section>
+    <section class="wrap categories" id="collection">
+      <h2>무엇을 기록할 수 있나요?</h2>
+      <ul class="cards">
+        <li><h3>키보드</h3><p>배열, 하우징, 보강판</p></li>
+        <li><h3>스위치</h3><p>작동압, 바닥압, 장착 수량</p></li>
+        <li><h3>키캡 세트</h3><p>프로파일과 재질</p></li>
+        <li><h3>아티산</h3><p>작가, 조형, 컬러웨이</p></li>
+        <li><h3>액세서리·비품</h3><p>종류, 규격, 보관 위치</p></li>
+      </ul>
+    </section>
+    <section id="demo" class="wrap split">
+      <div>
+        <p class="eyebrow">장착 수량 계산</p>
+        <h2>이 스위치, 몇 개 남았지?</h2>
+        <p>90개를 사서 67개를 장착하면 23개가 남습니다.<br>장착 수량을 바꿔 가며 남은 개수를 확인해 보세요.</p>
+      </div>
+      <div class="example">
+        <div><label for="mounted">키보드에 장착한 수량</label><strong><output id="used" for="mounted">67</output> / 90개</strong></div>
+        <input id="mounted" type="range" min="0" max="90" value="67">
+        <div>남은 스위치 <b><output id="left" for="mounted">23</output>개</b></div>
+      </div>
+    </section>
+    <section class="install" id="install">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow">Windows · x64</p>
+          <h2>내 PC에서 시작하기</h2>
+          <p>처음 빌드할 때 인터넷 연결이 필요합니다. 실행 후에는 로그인 없이 소장품을 등록하고 검색할 수 있습니다.</p>
+          <a class="button primary" href="https://github.com/Leuconoe/keyfolio">GitHub 저장소 열기 ↗</a>
+        </div>
+        <ol>
+          <li><a href="https://rustup.rs/">Rust와 Cargo</a>를 설치하세요. Windows에서는 Visual Studio의 C++ 데스크톱 빌드 도구도 필요합니다.</li>
+          <li>GitHub의 <strong>Code → Download ZIP</strong>에서 소스를 받은 뒤 압축을 풀고 <code>Cargo.toml</code>이 있는 폴더에서 PowerShell을 여세요.</li>
+          <li>아래 명령을 실행하면 빌드한 앱이 열립니다.
+            <div class="command"><code id="command">cargo run --release --locked</code><button type="button" id="copy" aria-live="polite">복사</button></div>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a href="#top" class="logo"><i aria-hidden="true"></i>Keyfolio</a>
+    <a href="https://github.com/Leuconoe/keyfolio/issues/new">이슈 등록 ↗</a>
+    <a href="https://marpple.shop/kr/pure_snow">커피 한잔 사주기 ↗</a>
+    <a href="assets/Pretendard-LICENSE.txt">글꼴 라이선스</a>
+  </footer>
+</body>
+</html>

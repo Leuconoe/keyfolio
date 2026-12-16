@@ -1,0 +1,144 @@
+use crate::{Item, Store, drive, editor, gallery, report, transfer};
+use eframe::egui::*;
+use rusqlite::OptionalExtension;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[serde(default)]
+pub struct Preferences {
+    pub currency: String,
+    pub start_list: bool,
+    pub auto_photo: bool,
+    pub snapshot: gallery::Options,
+    endpoint: String,
+    pub folder: String,
+    pub sync_enabled: bool,
+}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            currency: "KRW".into(),
+            start_list: false,
+            auto_photo: true,
+            snapshot: [true; 10],
+            sync_enabled: false,
+            endpoint: option_env!("KEYFOLIO_REPORT_URL")
+                .unwrap_or_default()
+                .to_string(),
+            folder: String::new(),
+        }
+    }
+}
+impl Preferences {
+    pub fn load(db: &Store) -> Self {
+        db.0.query_row("SELECT value FROM preferences WHERE key='ui'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+    }
+    pub fn save(&self, db: &Store) -> Result<(), String> {
+        let json = serde_json::to_string(self).map_err(|e| e.to_string())?;
+        db.0.execute("INSERT OR REPLACE INTO preferences VALUES ('ui',?)", [json])
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct Settings {
+    pub open: bool,
+    tab: usize,
+    report: report::Report,
+    transfer: transfer::Transfer,
+    drive: drive::Drive,
+    manual: bool,
+    code: String,
+    pub status: String,
+}
+impl Settings {
+    pub fn show(
+        &mut self,
+        ctx: &Context,
+        pref: &mut Preferences,
+        items: &[Item],
+        store: &mut Store,
+    ) -> bool {
+        let mut restored = false;
+        let modal=Modal::new(Id::unique("settings")).frame(Frame::new().inner_margin(24).corner_radius(18).fill(Color32::WHITE)).show(ctx,|ui|{
+            ui.set_width(738.);
+            ui.horizontal(|ui|{
+                ui.heading("설정");
+                ui.label(format!("Keyfolio v{}",env!("CARGO_PKG_VERSION")));
+                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.button("닫기").clicked(){self.open=false;}});
+            });
+            ui.horizontal_wrapped(|ui|{
+                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트","커피 한잔 사주기"].iter().enumerate(){
+                    ui.selectable_value(&mut self.tab,n,*label);
+                }
+            });
+            ui.separator();
+            ScrollArea::vertical().id_salt(("tab",self.tab)).max_height(ctx.content_rect().height()-205.).show(ui,|ui|{
+                match self.tab{
+                    0=>{
+                        ui.heading("시작 화면");
+                        ui.horizontal(|ui|{
+                            ui.selectable_value(&mut pref.start_list,false,"홈");
+                            ui.selectable_value(&mut pref.start_list,true,"내 컬렉션");
+                        });
+                        ui.separator();
+                        ui.heading("새 소장품");
+                        if !self.manual{self.code=pref.currency.clone();self.manual = !editor::CURRENCIES.contains(&self.code.as_str());}
+                        editor::currencies(ui,&mut self.code,&mut self.manual);
+                        if self.code.len()==3 && self.code.bytes().all(|c|c.is_ascii_uppercase()){pref.currency=self.code.clone();}
+                        else{ui.label("통화 코드 세 글자를 입력해 주세요.");}
+                        ui.checkbox(&mut pref.auto_photo,"KeyLab DB 제품 사진 함께 가져오기");
+                        ui.label("변경한 설정은 자동으로 저장됩니다.");
+                    }
+                    1=>self.transfer.show(ui,items,store),
+                    2=>{
+                        let prior=pref.folder.clone();
+                        restored=self.drive.show(ui,store,&mut pref.folder);
+                        if restored{
+                            let mut restored_pref=Preferences::load(store);
+                            restored_pref.folder=pref.folder.clone();
+                            restored_pref.endpoint=pref.endpoint.clone();
+                            restored_pref.sync_enabled=false;
+                            *pref=restored_pref;
+                            self.status=match pref.save(store){Ok(())=>"복원 후 자동 동기화가 꺼졌습니다.".into(),Err(e)=>e};
+                        }
+                        if prior!=pref.folder{pref.sync_enabled=false;self.status.clear();}
+                        ui.separator();
+                        ui.label("자동 동기화는 현재 기기와 선택한 폴더 사이에서 실행됩니다. 다른 기기의 변경과 충돌하면 자동 교체하지 않습니다.");
+                        ui.add_enabled_ui(!pref.folder.is_empty(),|ui|{
+                            ui.checkbox(&mut pref.sync_enabled,"앱 시작 및 종료 시 자동 동기화");
+                            if ui.button("지금 동기화").clicked(){
+                                match crate::autosync::sync(store,&pref.folder){
+                                    Ok(msg)=>{self.status=msg;restored=true;}
+                                    Err(msg)=>self.status=msg,
+                                }
+                            }
+                        });
+                        ui.label(&self.status);
+                    }
+                    3=>self.report.show(ui,&mut pref.endpoint),
+                    _=>{
+                        ui.add_space(20.);
+                        ui.heading("커피 한잔 사주기");
+                        ui.label("Keyfolio 개발을 응원해 주셔서 감사합니다.");
+                        if ui.add(editor::primary("마플샵에서 후원하기 ↗")).clicked(){
+                            ctx.open_url(OpenUrl::new_tab("https://marpple.shop/kr/pure_snow"));
+                        }
+                    }
+                }
+            });
+        });
+        if modal.should_close() {
+            self.open = false;
+        }
+        restored
+    }
+}
