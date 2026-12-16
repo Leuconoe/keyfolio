@@ -14,6 +14,18 @@ const images = [Uint8Array.of(0xff, 0xd8, 0xff), Uint8Array.of(1, 2, 3)];
 
 test.beforeEach(() => { globalThis.indexedDB = new IDBFactory(); });
 
+test('스위치 사용자 항목의 압력을 기본 칸으로 옮기고 다른 측정값은 보존한다', async () => {
+  const db = await open();
+  await db.save({...item('Switch','Linear'),extra:[
+    ['입력압', '35±2'], ['작동압 (gf)','35±2'], ['바닥압','45'], ['바닥압 (gf)','50'], ['스프링','20mm'],
+  ]});
+  const [sw] = db.items();
+  assert.equal(sw.variant, '35±2');
+  assert.equal(sw.bottom_out, '45');
+  assert.deepEqual(sw.extra, [['바닥압 (gf)','50'],['스프링','20mm']]);
+  db.close();
+});
+
 test('엑셀 파일 안의 ID를 새 ID로 변환하며 등록 중 오류가 생기면 전부 취소한다', async () => {
   const db = await open();
   const original = await db.save(item('Artisan','기존 품목'));

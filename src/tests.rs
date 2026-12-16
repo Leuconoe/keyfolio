@@ -65,6 +65,31 @@ fn money_is_exact_and_round_trips() {
 }
 
 #[test]
+fn switch_pressures_reuse_existing_user_fields_without_losing_conflicts() {
+    let mut store = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let mut sw = Item::new(Category::Switch);
+    sw.name = "Linear".into();
+    sw.extra = vec![
+        ("입력압".into(), "35±2".into()),
+        ("작동압 (gf)".into(), "35±2".into()),
+        ("바닥압".into(), "45".into()),
+        ("스프링".into(), "20mm".into()),
+    ];
+    store.save(&sw, None).unwrap();
+    let mut read = store.load().unwrap().remove(0);
+    assert_eq!(read.variant, "35±2");
+    assert_eq!(read.bottom_out, "45");
+    assert_eq!(read.extra, sw.extra[3..]);
+    read.extra.push(("바닥압 (gf)".into(), "50".into()));
+    read.normalize_switch_pressures();
+    assert_eq!(read.bottom_out, "45");
+    assert_eq!(read.extra[1].1, "50");
+    sw.category = Category::Keyboard;
+    sw.normalize_switch_pressures();
+    assert_eq!(sw.extra.len(), 4);
+}
+
+#[test]
 fn import_preserves_owned_data_and_custom_categories() {
     let mut store = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
     let mut item = Item::new(Category::Switch);

@@ -724,6 +724,8 @@ mod tests {
         switches.quantity = 90;
         switches.gallery.push(png([200, 100, 50, 255]));
         switches.price = Some(12345678);
+        switches.variant = "35±2".into();
+        switches.bottom_out = "45".into();
         switches.currency = "CNY".into();
         switches.purchase_date = "2024-02-29".into();
         switches.extra.push(("스프링".into(), "20mm".into()));
@@ -767,6 +769,8 @@ mod tests {
         assert!(crate::gallery::load(&dest, id).unwrap().is_empty());
         assert_eq!(sw.remaining(), 22);
         assert_eq!(sw.price, switches.price);
+        assert_eq!(sw.variant, switches.variant);
+        assert_eq!(sw.bottom_out, switches.bottom_out);
         assert_eq!(sw.extra, switches.extra);
         assert_eq!(sw.purchase_date, switches.purchase_date);
         assert_eq!(keyboard.mounted[&id], 68);

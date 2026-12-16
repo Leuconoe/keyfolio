@@ -723,24 +723,17 @@ impl Editor {
                     &mut i.spec,
                     saved.clone().map(|it| it.spec.as_str()),
                 );
-                field(
-                    &mut cols[1],
-                    tr(b),
-                    &mut i.variant,
-                    saved.clone().map(|it| it.variant.as_str()),
-                );
-            });
-            if cat == Category::Switch {
-                ui.columns(2, |cols| {
-                    field(
-                        &mut cols[0],
-                        tr("바닥압 (gf)"),
-                        &mut i.bottom_out,
-                        saved.clone().map(|it| it.bottom_out.as_str()),
-                    );
+                if cat == Category::Switch {
                     cols[1].checkbox(&mut i.custom, tr("커스텀 스위치"));
-                });
-            }
+                } else {
+                    field(
+                        &mut cols[1],
+                        tr(b),
+                        &mut i.variant,
+                        saved.clone().map(|it| it.variant.as_str()),
+                    );
+                }
+            });
             if cat == Category::Keyboard {
                 ui.columns(2, |cols| {
                     field(
@@ -951,6 +944,24 @@ impl Editor {
             &mut self.item.notes,
             saved.clone().map(|it| it.notes.as_str()),
         );
+        if cat == Category::Switch {
+            ui.separator();
+            ui.label(RichText::new(tr("사용자 항목")).font(home::bold(16.)));
+            ui.columns(2, |cols| {
+                field(
+                    &mut cols[0],
+                    tr(cat.fields().1),
+                    &mut self.item.variant,
+                    saved.clone().map(|it| it.variant.as_str()),
+                );
+                field(
+                    &mut cols[1],
+                    tr("바닥압 (gf)"),
+                    &mut self.item.bottom_out,
+                    saved.clone().map(|it| it.bottom_out.as_str()),
+                );
+            });
+        }
         let mut remove = None;
         for (index, (label, value)) in self.item.extra.iter_mut().enumerate() {
             ui.horizontal(|ui| {
@@ -987,6 +998,7 @@ impl Editor {
 
     fn draft(&self, items: &[Item]) -> Result<Item, String> {
         let mut draft = self.item.clone();
+        draft.normalize_switch_pressures();
         if draft.category == Category::Keyboard {
             if !self.link_caps {
                 draft.cap_links.clear();

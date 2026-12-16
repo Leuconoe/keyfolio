@@ -136,8 +136,7 @@ function formBody(category, data, items, groups) {
   <h3>상세 사양</h3>
   <div class="fields">
     ${field('spec', spec)}
-    ${field('variant', variant)}
-    ${sw ? field('bottom_out', '바닥압 (gf)') : ''}
+    ${sw ? '' : field('variant', variant)}
     ${board ? `
       ${field('color', '색상')}
       ${field('mount', '결합 방식', mounts)}
@@ -148,6 +147,11 @@ function formBody(category, data, items, groups) {
         ${modes.map((label, i) => `<label class="check"><input type="checkbox" name="mode" ${data.modes?.[i] ? 'checked' : ''}>${label}</label>`).join('')}
       </div>` : ''}
   </div>
+  ${sw ? `<h3 id="custom-heading">사용자 항목</h3>
+    <div class="fields" role="group" aria-labelledby="custom-heading">
+      ${field('variant', variant)}
+      ${field('bottom_out', '바닥압 (gf)')}
+    </div>` : ''}
   <div id="extras"></div>
   <button type="button" id="add-field">+ 사용자 항목 추가</button>
   ${board ? `<h3>장착 부품</h3>

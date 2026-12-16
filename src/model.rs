@@ -80,6 +80,29 @@ pub struct Item {
 }
 
 impl Item {
+    // 이전에 직접 만든 압력 항목도 같은 입력칸에서 편집한다. 서로 다른 기록은 보존한다.
+    pub fn normalize_switch_pressures(&mut self) {
+        if self.category != Category::Switch {
+            return;
+        }
+        self.extra.retain(|(label, value)| {
+            let key = label
+                .split_whitespace()
+                .collect::<String>()
+                .to_ascii_lowercase();
+            let key = key.trim_end_matches("(gf)").trim_end_matches("(g)");
+            let field = match key {
+                "작동압" | "입력압" | "actuationforce" => &mut self.variant,
+                "바닥압" | "bottomoutforce" | "bottom-outforce" => &mut self.bottom_out,
+                _ => return true,
+            };
+            if field.trim().is_empty() {
+                field.clone_from(value);
+            }
+            !value.trim().is_empty() && field.trim() != value.trim()
+        });
+    }
+
     pub fn fill_specs(&mut self, data: Item) {
         for (target, source) in [
             (&mut self.name, data.name),
