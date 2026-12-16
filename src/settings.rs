@@ -19,6 +19,7 @@ pub struct Preferences {
     pub view: crate::views::View,
     pub currency: String,
     pub start_list: bool,
+    pub hide_purchase_totals: bool,
     pub auto_photo: bool,
     pub snapshot: gallery::Options,
     pub signature: gallery::Signature,
@@ -34,6 +35,7 @@ impl Default for Preferences {
             view: crate::views::View::default(),
             currency: "KRW".into(),
             start_list: false,
+            hide_purchase_totals: false,
             auto_photo: true,
             snapshot: gallery::COMPACT,
             signature: Default::default(),
@@ -149,6 +151,9 @@ impl Settings {
                             ui.selectable_value(&mut pref.start_list,true,tr("내 컬렉션"));
                         });
                         ui.separator();
+                        ui.heading(tr("구매 내역"));
+                        ui.checkbox(&mut pref.hide_purchase_totals,tr("총 금액 숨김"));
+                        ui.separator();
                         ui.heading(tr("새 소장품"));
                         if !self.manual{self.code=pref.currency.clone();self.manual = !editor::CURRENCIES.contains(&self.code.as_str());}
                         editor::currencies(ui,&mut self.code,&mut self.manual);
@@ -165,6 +170,7 @@ impl Settings {
                             let mut restored_pref=Preferences::load(store);
                             restored_pref.language=pref.language;
                             restored_pref.view=pref.view;
+                            restored_pref.hide_purchase_totals=pref.hide_purchase_totals;
                             restored_pref.tutorial_seen=pref.tutorial_seen;
                             restored_pref.signature=pref.signature.clone();
                             restored_pref.folder=pref.folder.clone();

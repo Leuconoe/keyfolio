@@ -6,6 +6,7 @@
 홈|Home|首页|首頁|Início
 내 컬렉션|Collection|我的收藏|我的收藏|Coleção
 구매 내역|Purchases|购买记录|購買紀錄|Compras
+총 금액 숨김|Hide purchase totals|隐藏购买总金额|隱藏購買總金額|Ocultar totais das compras
 새 소장품|New items|新藏品|新收藏|Novos itens
 통화|Currency|货币|貨幣|Moeda
 통화 코드 세 글자를 입력해 주세요.|Enter a three-letter currency code.|请输入三位货币代码。|請輸入三碼貨幣代碼。|Digite o código da moeda com três letras.

@@ -118,7 +118,15 @@ fn home_navigation() {
 #[test]
 fn currency_and_display_preferences_persist() {
     let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    db.0.execute(
+        "INSERT INTO preferences VALUES ('ui', ?)",
+        [r#"{"currency":"USD"}"#],
+    )
+    .unwrap();
     let mut pref = settings::Preferences::load(&db);
+    assert_eq!(pref.currency, "USD");
+    assert!(!pref.hide_purchase_totals);
+    pref.hide_purchase_totals = true;
     assert_eq!(pref.language, i18n::Language::Korean);
     pref.language = i18n::Language::Traditional;
     pref.view = views::View::Thumbnails;
@@ -129,6 +137,7 @@ fn currency_and_display_preferences_persist() {
     assert_eq!(loaded.language, i18n::Language::Traditional);
     assert_eq!(loaded.view, views::View::Thumbnails);
     assert_eq!(loaded.currency, "CNY");
+    assert!(loaded.hide_purchase_totals);
     assert!(!loaded.snapshot[3]);
     let mut switches = Item::new(Category::Switch);
     switches.name = "테스트".into();
