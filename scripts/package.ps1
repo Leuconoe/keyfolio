@@ -12,11 +12,9 @@ try {
     $name = "Keyfolio-v$version-windows-x64"
     $dest = New-Item -ItemType Directory -Force -Path "target/dist"
     $dir = New-Item -ItemType Directory -Force -Path "target/package/$name"
-    $guide = New-Item -ItemType Directory -Force -Path "$dir/docs"
     $zip = Join-Path $dest.FullName "$name.zip"
-    Copy-Item -LiteralPath 'target/release/keyfolio.exe','README.md','assets/Pretendard-LICENSE.txt' -Destination $dir.FullName -Force
-    Copy-Item -LiteralPath 'docs/home.png','docs/drive.md','docs/autosync.md','docs/cloudflare.md','docs/notion.md','docs/requirements.md' -Destination $guide.FullName -Force
-    $allowed = @('keyfolio.exe','README.md','Pretendard-LICENSE.txt','docs/home.png','docs/drive.md','docs/autosync.md','docs/cloudflare.md','docs/notion.md','docs/requirements.md')
+    Copy-Item -LiteralPath 'target/release/keyfolio.exe','assets/Pretendard-LICENSE.txt','scripts/README.txt' -Destination $dir.FullName -Force
+    $allowed = @('keyfolio.exe','README.txt','Pretendard-LICENSE.txt')
     $files = Get-ChildItem -LiteralPath $dir.FullName -File -Force -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($dir.FullName,$_.FullName).Replace('\','/') }
     if (Compare-Object $allowed $files) {throw "Unexpected package files"}
     Compress-Archive -LiteralPath $dir.FullName -DestinationPath $zip -Force

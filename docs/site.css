@@ -12,12 +12,12 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #734c
 .skip:focus{transform:none}
 .wrap{width:min(87.2%,1270px);margin-inline:auto}
 header,footer,nav,.logo,.coffee,.button,.actions,.eyebrow,.command,.example div{display:flex;align-items:center}
-header{min-height:80px;justify-content:space-between;gap:18px}
+header{min-height:80px;justify-content:flex-start;gap:18px}
 header::before{content:"";position:absolute;inset:0 0 auto;height:80px;background:#fff;z-index:-1}
 .logo{font-size:1.7rem;font-weight:800;letter-spacing:-.045em;gap:11px}
 .logo i{width:31px;height:31px;display:block;background:linear-gradient(#8c6cf6 71%,var(--violet) 71%) bottom /100% 14px no-repeat;border-radius:4px}
 .logo i::before{content:"";display:block;width:14px;height:14px;border-radius:4px;background:#8c6cf6;box-shadow:inset 0 -4px var(--violet),17px 0 #8c6cf6}
-nav{gap:clamp(1.3rem,4vw,3.5rem);color:var(--muted)}
+nav{margin-left:auto;gap:clamp(1.3rem,4vw,3.5rem);color:var(--muted)}
 .coffee{background:#f3efff;color:#5933c2;gap:8px;border-radius:12px;padding:10px 16px;font-size:.93rem;font-weight:800}
 .coffee:hover{background:#e8defd}
 .hero{background:var(--tint);overflow:hidden}

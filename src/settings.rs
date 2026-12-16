@@ -76,7 +76,7 @@ impl Settings {
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.button("닫기").clicked(){self.open=false;}});
             });
             ui.horizontal_wrapped(|ui|{
-                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트","커피 한잔 사주기"].iter().enumerate(){
+                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트"].iter().enumerate(){
                     ui.selectable_value(&mut self.tab,n,*label);
                 }
             });
@@ -124,15 +124,7 @@ impl Settings {
                         });
                         ui.label(&self.status);
                     }
-                    3=>self.report.show(ui,&mut pref.endpoint),
-                    _=>{
-                        ui.add_space(20.);
-                        ui.heading("커피 한잔 사주기");
-                        ui.label("Keyfolio 개발을 응원해 주셔서 감사합니다.");
-                        if ui.add(editor::primary("마플샵에서 후원하기 ↗")).clicked(){
-                            ctx.open_url(OpenUrl::new_tab("https://marpple.shop/kr/gamza_chicken/membership/support"));
-                        }
-                    }
+                    _=>self.report.show(ui,&mut pref.endpoint),
                 }
             });
         });

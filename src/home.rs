@@ -152,7 +152,7 @@ pub fn header(ui: &mut Ui, page: Page) -> Option<Action> {
     let x = rect.left() + pad;
     let y = rect.center().y;
     let mut action = None;
-    if hit(ui, area(x, y - 22., 162., 44.), "logo").clicked() {
+    if hit(ui, area(x, y - 22., 145., 44.), "logo").clicked() {
         action = Some(Action::Go(Page::Home));
     }
     // Three raised keycaps form the mark.
@@ -171,6 +171,50 @@ pub fn header(ui: &mut Ui, page: Page) -> Option<Action> {
         bold(26.),
         INK,
     );
+    let compact = rect.width() < 1040.;
+    let coffee = area(x + 156., y - 17., if compact { 36. } else { 142. }, 34.);
+    let response = hit(ui, coffee, "support").on_hover_text("커피 한잔 사주기 · 마플샵 열기");
+    p.rect_filled(
+        coffee,
+        10,
+        if response.hovered() {
+            LAVENDER
+        } else {
+            Color32::from_rgb(244, 240, 255)
+        },
+    );
+    let c = coffee.left_center() + vec2(17., 2.);
+    let stroke = Stroke::new(1.6, VIOLET);
+    p.circle_stroke(c + vec2(7., -1.), 3.4, stroke);
+    p.rect(
+        Rect::from_center_size(c, vec2(13., 10.)),
+        3,
+        if response.hovered() {
+            LAVENDER
+        } else {
+            Color32::from_rgb(244, 240, 255)
+        },
+        stroke,
+        StrokeKind::Middle,
+    );
+    for a in [-3., 1.] {
+        p.line_segment([c + vec2(a, -8.), c + vec2(a, -10.)], stroke);
+    }
+    p.line_segment([c + vec2(-8., 8.), c + vec2(8., 8.)], stroke);
+    if !compact {
+        p.text(
+            coffee.center() + vec2(12., 0.),
+            Align2::CENTER_CENTER,
+            "커피 한잔 사주기",
+            bold(14.),
+            VIOLET,
+        );
+    }
+    if response.clicked() {
+        ui.ctx().open_url(OpenUrl::new_tab(
+            "https://marpple.shop/kr/gamza_chicken/membership/support",
+        ));
+    }
     for (offset, title, dest) in [
         (-110., "홈", Page::Home),
         (-10., "내 컬렉션", Page::List(None)),
