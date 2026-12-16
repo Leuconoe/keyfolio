@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod autosync;
 mod drive;
 mod editor;
@@ -198,12 +198,12 @@ impl App {
         }
         let index: BTreeMap<_, _> = self.items.iter().map(|i| (i.id.unwrap(), i)).collect();
         let query = self.query.trim().to_lowercase();
-        let filtered: Vec<_> = self
+        let mut filtered: Vec<_> = self
             .items
             .iter()
             .filter(|i| {
                 cat.is_none_or(|c| i.category == c)
-                    && (!purchases || i.price.is_some())
+                    && (!purchases || i.price.is_some() || !i.purchase_date.is_empty())
                     && (self.subgroup.is_empty() || self.subgroup == i.subgroup)
                     && (i.matches(&self.query)
                         || tr(i.category.label()).to_lowercase().contains(&query)
@@ -217,9 +217,12 @@ impl App {
             ui.colored_label(VIOLET, i18n::stock(total, left));
         }
         if purchases {
+            filtered.sort_by(|a, b| b.purchase_date.cmp(&a.purchase_date));
             let mut totals = BTreeMap::<&str, i128>::new();
             for item in &filtered {
-                *totals.entry(&item.currency).or_default() += i128::from(item.price.unwrap());
+                if let Some(price) = item.price {
+                    *totals.entry(&item.currency).or_default() += i128::from(price);
+                }
             }
             ui.horizontal_wrapped(|ui| {
                 for (code, total) in totals {
@@ -245,7 +248,7 @@ impl App {
                 ui.heading(if !self.query.is_empty() || !self.subgroup.is_empty() {
                     tr("검색 결과가 없습니다")
                 } else if purchases {
-                    tr("구매가를 입력한 품목이 없습니다")
+                    tr("구매일자나 구매가를 입력한 품목이 없습니다")
                 } else {
                     tr("아직 등록된 소장품이 없습니다")
                 });
@@ -267,7 +270,7 @@ impl App {
         };
         if self.pref.view != views::View::Details {
             let action = if self.pref.view == views::View::Grid {
-                views::grid(ui, &filtered)
+                views::grid(ui, &filtered, &mut photos)
             } else {
                 views::thumbnails(ui, &filtered, &mut photos)
             };
@@ -334,6 +337,9 @@ impl App {
                                     }
                                     if purchases && !item.seller.is_empty() {
                                         meta.push(item.seller.clone());
+                                    }
+                                    if !item.purchase_date.is_empty() {
+                                        meta.push(item.purchase_date.clone());
                                     }
                                     ui.colored_label(MUTED, meta.join("  ·  "));
                                     if !item.cap_links.is_empty() {

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9e1fb">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Keyfolio · 웹</title>
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="sql-wasm.js" defer></script>
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 이동</a>
+  <header class="top wrap">
+    <a class="logo" href="#home"><i aria-hidden="true"></i>Keyfolio</a>
+    <a class="coffee" href="https://marpple.shop/kr/gamza_chicken/membership/support" aria-label="커피 한잔 사주기" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M3 8h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Zm14 1h2a3 3 0 0 1 0 6h-2M2 22h17M6 2v2m4-2v2m4-2v2"/></svg>
+      <span>커피 한잔 사주기</span>
+    </a>
+    <nav aria-label="메인 메뉴">
+      <a href="#home">홈</a><a href="#list">내 컬렉션</a><a href="#purchases">구매 내역</a>
+    </nav>
+    <button type="button" id="find" aria-label="검색">
+      <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>검색</span><kbd>Ctrl + K</kbd>
+    </button>
+    <button type="button" id="storage" title="데이터 관리" aria-label="데이터 관리">
+      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8.5" ry="3.3"/><path d="M3.5 5v14c0 4.4 17 4.4 17 0V5M3.5 12c0 4.4 17 4.4 17 0"/></svg>
+      <span>데이터 관리</span>
+    </button>
+  </header>
+  <p id="loading" class="wrap" role="status">컬렉션을 여는 중입니다.</p>
+  <main id="main" hidden>
+    <div id="home">
+      <section class="hero">
+        <div class="wrap">
+          <div class="intro">
+            <p class="eyebrow">MY KEYBOARD ARCHIVE</p>
+            <h1>나만의 키보드<br><span>컬렉션</span><svg viewBox="0 0 55 55" aria-hidden="true"><path d="M19 10Q21 29 38 31Q21 33 19 52Q17 33 0 31Q17 29 19 10M43 0Q44 10 54 11Q44 12 43 22Q42 12 32 11Q42 10 43 0"/></svg></h1>
+            <p class="lead">키보드부터 스위치, 키캡과 아티산까지.<br>소장품과 조립 정보를 한곳에 기록해 보세요.</p>
+            <div class="actions">
+              <button class="button primary" data-add><b>＋</b>소장품 등록</button>
+              <a class="button" href="#list">컬렉션 보기 <b>→</b></a>
+            </div>
+          </div>
+          <img class="product" src="../assets/hero.png" alt="보라색 키보드와 스위치, 고양이 아티산" width="1536" height="1024">
+        </div>
+      </section>
+      <section class="wrap categories">
+        <div class="row spread"><h2>카테고리별 보기</h2><a href="#list" id="count"></a></div>
+        <ul class="cards"></ul>
+      </section>
+    </div>
+    <section id="collection" class="wrap" hidden>
+      <div class="row spread">
+        <h2></h2><button class="button primary" data-add>＋ 소장품 등록</button>
+      </div>
+      <div class="row tools">
+        <input id="search" type="search" placeholder="이름, 제조사, 장착 부품 검색" aria-label="소장품 검색">
+        <select id="group" aria-label="하위 카테고리"></select>
+        <select id="view" aria-label="보기 방식">
+          <option value="thumb">섬네일</option><option value="grid">그리드</option><option value="detail">디테일</option>
+        </select>
+      </div>
+      <div id="filters" class="row"></div>
+      <p id="summary" aria-live="polite"></p>
+      <div id="results"></div>
+    </section>
+    <div class="wrap storage-hint row spread">
+      <span>이 브라우저에만 저장됩니다. 사이트 데이터를 지우기 전에 백업하세요.</span>
+      <button data-storage>DB 가져오기 · 내보내기 →</button>
+    </div>
+  </main>
+  <dialog aria-labelledby="dialog-title"></dialog>
+  <aside hidden role="status" id="toast"></aside>
+</body>
+</html>

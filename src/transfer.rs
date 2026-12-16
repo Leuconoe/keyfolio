@@ -63,8 +63,10 @@ fn export(path: &Path, items: &[Item], store: &Store) -> Result<(), Box<dyn std:
             ("구매처", 26),
             ("보관 위치", 24),
             ("메모", 55),
+            ("구매일자", 16),
         ],
     )?;
+    let date_format = Format::new().set_num_format("yyyy-mm-dd");
     for (idx, i) in items.iter().enumerate() {
         let row = idx as u32 + 1;
         let id = i.id.unwrap_or_default().to_string();
@@ -102,8 +104,15 @@ fn export(path: &Path, items: &[Item], store: &Store) -> Result<(), Box<dyn std:
         ws.write_string(row, 10, &i.seller)?
             .write_string(row, 11, &i.location)?
             .write_string(row, 12, &i.notes)?;
+        if !i.purchase_date.is_empty() {
+            if let Ok(date) = rust_xlsxwriter::ExcelDateTime::parse_from_str(&i.purchase_date) {
+                ws.write_datetime_with_format(row, 13, date, &date_format)?;
+            } else {
+                ws.write_string(row, 13, &i.purchase_date)?;
+            }
+        }
     }
-    ws.autofilter(0, 0, (items.len() as u32).max(1), 12)?;
+    ws.autofilter(0, 0, (items.len() as u32).max(1), 13)?;
     let details = sheet(
         &mut book,
         "상세 사양",
@@ -663,6 +672,7 @@ mod tests {
         item.quantity = 100;
         item.mounted.insert(4, 65);
         item.seller = "SECRET".into();
+        item.purchase_date = "2024-02-29".into();
         item.location = "SECRET".into();
         item.notes = "SECRET".into();
         let plan = Plan {
@@ -675,6 +685,7 @@ mod tests {
         let data = plan.payload(&plan.entries[0]);
         assert_eq!(data["properties"]["잔여"]["number"], 35);
         assert!(!data.to_string().contains("SECRET"));
+        assert!(!data.to_string().contains("2024-02-29"));
         assert_eq!(
             notion_id("https://notion.so/team/abc0123456789abcdef0123456789abcdef?v=test").unwrap(),
             "0123456789abcdef0123456789abcdef"
@@ -686,6 +697,7 @@ mod tests {
         let mut i = Item::new(Category::Keyboard);
         i.name = "=1+2".into();
         i.price = Some(125000);
+        i.purchase_date = "2024-02-29".into();
         db.save(&i, None).unwrap();
         let file = std::env::temp_dir().join(format!("keyfolio-test-{}.xlsx", std::process::id()));
         export(&file, &db.load().unwrap(), &db).unwrap();

@@ -2,6 +2,27 @@ use super::*;
 use model::parse_price;
 
 #[test]
+fn purchase_dates_are_optional_searchable_and_validated() {
+    let mut item: Item = serde_json::from_str(
+        r#"{"category":"Switch","name":"Sample","quantity":1,"currency":"KRW"}"#,
+    )
+    .unwrap();
+    assert!(item.purchase_date.is_empty());
+    let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    for date in ["2023-02-29", "2024-04-31", "2024-1-1", "0000-01-01"] {
+        item.purchase_date = date.into();
+        assert!(db.save(&item, None).is_err());
+    }
+    item.purchase_date = "2024-02-29".into();
+    db.save(&item, None).unwrap();
+    let mut saved = db.load().unwrap().remove(0);
+    assert!(saved.matches("2024-02"));
+    saved.purchase_date.clear();
+    db.save(&saved, None).unwrap();
+    assert!(db.load().unwrap()[0].purchase_date.is_empty());
+}
+
+#[test]
 fn money_is_exact_and_round_trips() {
     for (input, formatted) in [
         ("12345.60", "12,345.6"),

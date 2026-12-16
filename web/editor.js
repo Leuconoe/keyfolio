@@ -1,0 +1,423 @@
+import { categories, escapeHTML as esc, money } from './shared.js'
+import { mounts, tuning, plates } from './options.js'
+
+const fields = {
+  Keyboard: ['배열', '하우징'],
+  Switch: ['타입 / 윤활', '작동압 (gf)'],
+  Keycaps: ['프로파일', '재질'],
+  Artisan: ['조형 (Sculpt)', '컬러웨이'],
+  Accessory: ['종류', '규격 / 색상'],
+}
+const modes = ['유선', '2.4G 동글', '블루투스']
+const currencies = ['KRW', 'USD', 'CNY', 'JPY', 'EUR', 'GBP', 'TWD', 'HKD']
+
+function priceUnits(text) {
+  if (!text) return null
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,4})?$/.test(text))
+    throw new Error('구매 금액은 0 이상, 소수점 아래 네 자리까지 입력해 주세요.')
+  const [whole, fraction = ''] = text.replaceAll(',', '').split('.')
+  const amount = Number(whole + fraction.padEnd(4, '0'))
+  if (!Number.isSafeInteger(amount)) throw new Error('구매 금액이 너무 큽니다.')
+  return amount
+}
+
+const keylabFields = {
+  'Tactile Force': '택타일 압력', 'Pre-travel': '입력 지점', 'Total Travel': '총 이동 거리',
+  'Stem Material': '스템 재질', 'Top Housing Material': '상부 하우징 재질',
+  'Bottom Housing Material': '하부 하우징 재질', 'Factory Lubed': '공장 윤활',
+  Spring: '스프링', 'LED Support': 'LED 지원', Designer: '디자이너', Profile: '프로파일',
+  Silent: '저소음', 'Pin Count': '핀 수', 'Sensing Type': '감지 방식', 'Rapid Trigger': '래피드 트리거',
+}
+
+// src/switch_import.rs와 같은 영문 상세 페이지의 일반 텍스트만 읽는다.
+function parseSwitch(text) {
+  if (text.length > 3 * 1024 * 1024) return null
+  const lines = text.split(/[\r\n\t]/).map(s => s.trim()).filter(Boolean)
+  const start = lines.findIndex(s => ['Specifications', 'Physical Specifications', 'Profile Information'].includes(s))
+  if (start < 1) return null
+  const heading = lines.slice(0, start)
+  let index = heading.findIndex(s => /^(Standard|Low) Profile/.test(s)) - 1
+  if (index < 0) {
+    const next = heading.findLastIndex(s => s.endsWith('Next'))
+    if (next < 0) return null
+    index = next + 2
+  }
+  const name = heading[index]
+  const maker = heading[index - 1] || ''
+  if (!name || name.length > 240 || maker.length > 160) return null
+  const end = lines.findIndex((s, i) => i > start && ['Vendor Information', 'Featured in blog', 'Related Switches', 'Reviews'].includes(s))
+  const specs = lines.slice(start, end < 0 ? undefined : end)
+  function field(key) {
+    const i = specs.findIndex(s => s.toLowerCase() === key.toLowerCase())
+    const value = i >= 0 && specs[i + 1]
+    return value && value.length < 256 && !['-', '—', 'N/A'].includes(value) ? value : ''
+  }
+  const spec = field('Type')
+  const variant = field('Actuation Force').replace(/\s*gf?$/i, '')
+  const bottom_out = field('Bottom Out Force').replace(/\s*gf?$/i, '')
+  if (!spec && !variant && !bottom_out) return null
+  const extra = Object.entries(keylabFields).map(([key, label]) => [label, field(key)]).filter(([, v]) => v)
+  return { name, maker: maker.endsWith('Next') ? '' : maker, spec, subgroup: spec, variant, bottom_out, extra }
+}
+
+async function compress(file) {
+  const bitmap = await createImageBitmap(file)
+  const canvas = document.createElement('canvas')
+  try {
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height))
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  } finally {
+    bitmap.close()
+  }
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
+function partList(items, item) {
+  const parts = items.filter(x => ['Switch', 'Accessory', 'Keycaps'].includes(x.category))
+  if (!parts.length) return '<p class="muted">스위치, 키캡 세트, 액세서리를 먼저 등록하면 여기에서 연결할 수 있습니다.</p>'
+  const rows = parts.map(part => {
+    const caps = part.category === 'Keycaps'
+    const qty = item?.mounted?.[part.id] || 0
+    const linked = caps ? item?.cap_links?.includes(part.id) : qty > 0
+    const used = caps ? part.cap_links.length : Object.values(part.mounted).reduce((n, v) => n + v, 0)
+    const max = part.quantity - used + (caps ? Number(!!linked) : qty)
+    const name = esc([part.maker, part.name].filter(Boolean).join(' '))
+    return `<div class="part">
+      <label class="check"><input type="checkbox" name="${caps ? 'caps' : 'part'}" value="${part.id}"
+        ${part.category === 'Switch' ? 'data-switch' : ''}
+        ${linked ? 'checked' : ''} ${max < 1 ? 'disabled' : ''}>
+        <span>${name} <small class="muted">${categories[part.category]} · #${part.id} · 최대 ${max}개</small></span>
+      </label>
+      ${caps ? '' : `<input aria-label="${name} 장착 수량" type="number" name="qty-${part.id}" min="1" max="${max}" value="${qty || 1}" required ${linked ? '' : 'disabled'}>`}
+    </div>`
+  })
+  return `<input type="search" name="filter" aria-label="부품 검색" placeholder="이름, 제조사, 분류로 부품 검색">
+    ${rows.join('')}<p class="muted" id="no-parts" hidden>검색 결과가 없습니다.</p>`
+}
+
+function formBody(category, data, items, groups) {
+  const board = category === 'Keyboard'
+  const sw = category === 'Switch'
+  const same = items.filter(x => x.category === category)
+  const [spec, variant] = fields[category]
+  function field(key, label, choices = [], attributes = '') {
+    const options = [...new Set([...choices, ...same.map(x => x[key])].filter(Boolean))]
+    const list = options.length ? `list="options-${key}"` : ''
+    const value = key === 'price' && data.price != null ? money(data.price) : data[key] ?? ''
+    return `<label>${label}<input name="${key}" value="${esc(String(value))}" ${list} ${attributes}>
+      <datalist id="options-${key}">${options.map(v => `<option value="${esc(String(key === 'price' ? money(v) : v))}"></option>`).join('')}</datalist>
+    </label>`
+  }
+  return `<div class="fields">
+    <label>카테고리<select name="category" ${data.id ? 'disabled' : ''}>
+      ${Object.entries(categories).map(([key, name]) =>
+        `<option value="${key}" ${key === category ? 'selected' : ''}>${name}</option>`).join('')}
+    </select></label>
+    ${field('subgroup', '하위 카테고리', groups, 'placeholder="직접 입력하거나 선택"')}
+    ${field('name', '품목명 *', [], 'required autofocus')}
+    ${field('maker', category === 'Artisan' ? '작가' : '제조사')}
+    ${!board ? field('quantity', '보유 수량', [], 'type="number" min="1" max="999999" required') :
+      '<label class="check wide"><input type="checkbox" name="custom" ' + (data.custom ? 'checked' : '') + '>커스텀 키보드</label>'}
+    ${field('location', category === 'Artisan' ? '보관함 / 장착 위치' : '보관 위치')}
+  </div>
+  <h3>사진</h3>
+  <div class="photos"></div>
+  <input type="file" name="files" aria-label="사진 선택" accept="image/jpeg,image/png,image/webp" ${board ? 'multiple' : ''}>
+  <p class="muted">${board ? '여러 장을 선택하거나 ' : ''}복사한 이미지를 붙여넣을 수 있습니다.</p>
+  ${sw ? `<details open><summary>KeyLab DB 자동 입력</summary>
+    <p><a href="https://www.keylabdb.com/en/switches" target="_blank" rel="noopener noreferrer">KeyLab DB 열기 ↗</a></p>
+    <p>영문 상세 페이지의 본문 전체를 복사한 뒤 붙여넣으세요.</p>
+    <textarea rows="2" name="keylab" aria-label="KeyLab DB 본문" placeholder="복사한 사양 붙여넣기"></textarea>
+    <p class="muted" role="status" id="import-status"></p>
+  </details>` : ''}
+  <h3>상세 사양</h3>
+  <div class="fields">
+    ${field('spec', spec)}
+    ${field('variant', variant)}
+    ${sw ? field('bottom_out', '바닥압 (gf)') : ''}
+    ${board ? `
+      ${field('color', '색상')}
+      ${field('mount', '결합 방식', mounts)}
+      ${field('plate', '보강판', plates)}
+      ${field('tuning', '폼 및 하우징 튜닝', tuning)}
+      <div class="wide row">연결 모드
+        <label class="check"><input name="tri" type="checkbox">트라이모드</label>
+        ${modes.map((label, i) => `<label class="check"><input type="checkbox" name="mode" ${data.modes?.[i] ? 'checked' : ''}>${label}</label>`).join('')}
+      </div>` : ''}
+  </div>
+  <div id="extras"></div>
+  <button type="button" id="add-field">+ 사용자 항목 추가</button>
+  ${board ? `<h3>장착 부품</h3>
+    <div class="fields">
+      ${field('switch_name', '스위치 직접 입력')}
+      ${field('keycaps', '키캡 직접 입력')}
+    </div>
+    <p class="muted">등록된 부품을 연결하면 해당 부품의 이름을 사용하고 재고에서 차감합니다.</p>
+    ${partList(items, data)}
+  ` : ''}
+  <h3>구매 정보</h3>
+  <div class="fields">
+    ${field('price', '총 구매가', [], 'inputmode="decimal" placeholder="선택 사항"')}
+    ${field('currency', '통화', currencies, 'required maxlength="3" pattern="[a-zA-Z]{3}" title="영문 세 글자"')}
+    ${field('seller', '구매처')}
+    <label>구매일자<input type="date" name="purchase_date" value="${esc(data.purchase_date)}" min="0001-01-01" max="9999-12-31"></label>
+    <label class="wide">메모<textarea name="notes" rows="3">${esc(data.notes ?? '')}</textarea></label>
+  </div>`
+}
+
+function wireBoard(form) {
+  const el = form.elements
+  const all = selector => Array.from(form.querySelectorAll(selector))
+  const modeInputs = all('[name=mode]')
+  const sync = () => {
+    el.tri.checked = modeInputs.every(x => x.checked)
+    el.keycaps.disabled = !!form.querySelector('[name=caps]:checked')
+    el.switch_name.disabled = !!form.querySelector('[name=part]:checked[data-switch]')
+  }
+  el.tri.onchange = () => modeInputs.forEach(x => { x.checked = el.tri.checked })
+  modeInputs.forEach(x => { x.onchange = sync })
+  const sets = all('[name=caps]')
+  for (const check of sets) {
+    check.onchange = () => {
+      for (const other of sets) if (other !== check) other.checked = false
+      sync()
+    }
+  }
+  for (const check of all('[name=part]')) {
+    const amount = el[`qty-${check.value}`]
+    check.onchange = () => {
+      amount.disabled = !check.checked
+      sync()
+    }
+    amount.oninvalid = () => {
+      el.filter.value = ''
+      el.filter.oninput()
+    }
+  }
+  sync()
+  if (!el.filter) return
+  el.filter.onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing) event.preventDefault()
+  }
+  el.filter.oninput = () => {
+    const query = el.filter.value.trim().toLowerCase()
+    const parts = all('.part')
+    for (const row of parts) row.hidden = !row.textContent.toLowerCase().includes(query)
+    form.querySelector('#no-parts').hidden = parts.some(row => !row.hidden)
+  }
+}
+
+function addField(form, key = '', value = '') {
+  const row = document.createElement('div')
+  row.className = 'extra'
+  row.innerHTML = `<input aria-label="항목명" placeholder="항목명" value="${esc(key)}">
+    <input aria-label="항목 값" placeholder="값" value="${esc(value)}">
+    <button type="button" aria-label="항목 삭제">×</button>`
+  row.lastElementChild.onclick = () => row.remove()
+  form.querySelector('#extras').append(row)
+  return row.firstElementChild
+}
+
+function readData(form, data) {
+  const text = name => form.elements[name].value.trim()
+  const next = { ...data }
+  for (const input of form.querySelectorAll('input[type=text],input:not([type]),textarea')) {
+    if (!input.name || ['keylab', 'price'].includes(input.name)) continue
+    next[input.name] = input.disabled ? '' : input.value.trim()
+  }
+  next.currency = text('currency').toUpperCase()
+  next.price = priceUnits(text('price'))
+  next.purchase_date = text('purchase_date')
+  next.quantity = data.category === 'Keyboard' ? 1 : Number(text('quantity'))
+  next.extra = Array.from(form.querySelectorAll('.extra'), row =>
+    Array.from(row.querySelectorAll('input'), x => x.value.trim())).filter(([k, v]) => k || v)
+  if (next.extra.some(([key]) => !key)) throw new Error('사용자 항목의 이름을 입력해 주세요.')
+  if (data.category === 'Keyboard') {
+    next.custom = form.elements.custom.checked
+    next.modes = Array.from(form.querySelectorAll('[name=mode]'), el => el.checked)
+    next.cap_links = Array.from(form.querySelectorAll('[name=caps]:checked'), el => Number(el.value))
+    next.mounted = Object.fromEntries(Array.from(form.querySelectorAll('[name=part]:checked'), el =>
+      [el.value, Number(text(`qty-${el.value}`))]))
+  }
+  return next
+}
+
+function wireKeylab(form) {
+  const input = form.elements.keylab
+  const status = form.querySelector('#import-status')
+  function fill(parsed) {
+    status.textContent = ''
+    if (!parsed) {
+      status.textContent = '링크 대신 영문 상세 페이지의 본문 전체를 복사해 주세요.'
+      return
+    }
+    const { extra, ...values } = parsed
+    for (const [key, value] of Object.entries(values)) {
+      const field = form.elements[key]
+      if (!field.value.trim()) field.value = value
+    }
+    const rows = Array.from(form.querySelectorAll('.extra'))
+    for (const [key, value] of extra) {
+      const match = rows.find(row => row.firstElementChild.value.trim() === key)
+      if (!match) addField(form, key, value)
+      else if (!match.children[1].value.trim()) match.children[1].value = value
+    }
+    input.value = ''
+    status.textContent = '빈칸에 사양을 채웠습니다. 사진은 이미지를 복사해 붙여넣으세요.'
+  }
+  input.oninput = () => {
+    if (!input.value.trim()) status.textContent = ''
+    else fill(parseSwitch(input.value))
+  }
+  // 품목명에 포커스가 있어도 제품 본문 전체를 붙여넣으면 사양을 분리한다.
+  form.querySelector('section').onpaste = event => {
+    const parsed = parseSwitch(event.clipboardData.getData('text/plain'))
+    if (!parsed || event.target === form.elements.notes) return
+    event.preventDefault()
+    event.stopPropagation()
+    fill(parsed)
+  }
+}
+
+export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
+  let data = item ?? { category: category || 'Keyboard', currency: 'KRW', quantity: 1 }
+  let photos = item ? db.photos(item.id) : []
+  let urls = []
+  let busy = false
+  const title = item ? '소장품 수정' : '소장품 등록'
+  dialog.innerHTML = `<form autocomplete="off">
+    <header><h2 id="dialog-title">${title}</h2><button type="button" aria-label="닫기">×</button></header>
+    <section></section>
+    <footer><span class="error" role="alert"></span>
+      <button type="button">취소</button><button type="submit" class="primary">저장</button>
+    </footer>
+  </form>`
+  const form = dialog.querySelector('form')
+  const section = form.querySelector('section')
+  const error = form.querySelector('.error')
+  const save = form.querySelector('[type=submit]')
+  const el = form.elements
+
+  function release() {
+    for (const url of urls) URL.revokeObjectURL(url)
+    urls = []
+  }
+  function finish(id) {
+    release()
+    dialog.oncancel = null
+    dialog.close()
+    if (id == null) onCancel()
+    else onSaved(id)
+  }
+  function cancel() {
+    if (!busy) finish()
+  }
+  dialog.oncancel = event => {
+    event.preventDefault()
+    cancel()
+  }
+  form.querySelector('header button').onclick = cancel
+  form.querySelector('footer button').onclick = cancel
+
+  function showPhotos() {
+    release()
+    const tray = section.querySelector('.photos')
+    tray.replaceChildren()
+    photos.forEach((bytes, i) => {
+      const url = URL.createObjectURL(new Blob([bytes]))
+      urls.push(url)
+      const cell = document.createElement('div')
+      cell.innerHTML = `<img alt="사진 ${i + 1}" src="${url}">
+        ${i ? '<button type="button">대표 지정</button>' : '<small>대표 사진</small>'}
+        <button type="button" aria-label="사진 ${i + 1} 제거">×</button>`
+      if (i) cell.querySelector('button').onclick = () => {
+        photos.unshift(photos.splice(i, 1)[0])
+        showPhotos()
+      }
+      cell.lastElementChild.onclick = () => {
+        photos.splice(i, 1)
+        showPhotos()
+      }
+      tray.append(cell)
+    })
+  }
+  function pending(value) {
+    busy = value
+    section.inert = value
+    save.disabled = value
+  }
+  async function addPhotos(files) {
+    if (busy || !files.length) return
+    pending(true)
+    error.textContent = ''
+    save.textContent = '사진 처리 중'
+    try {
+      const batch = []
+      for (const file of files) batch.push(await compress(file))
+      photos = data.category === 'Keyboard' ? [...photos, ...batch] : batch.slice(0, 1)
+      showPhotos()
+    } catch {
+      error.textContent = '사진을 읽을 수 없습니다. JPG, PNG 또는 WebP 파일을 확인해 주세요.'
+    } finally {
+      pending(false)
+      save.textContent = '저장'
+    }
+  }
+  form.onpaste = event => {
+    const images = Array.from(event.clipboardData.files).filter(f => f.type.startsWith('image/'))
+    if (images.length) {
+      event.preventDefault()
+      addPhotos(images)
+    }
+  }
+  function render() {
+    section.onpaste = null
+    section.innerHTML = formBody(data.category, data, items, db.groups(data.category))
+    section.scrollTop = 0
+    error.textContent = ''
+    for (const [key, value] of data.extra ?? []) addField(form, key, value)
+    section.querySelector('#add-field').onclick = () => addField(form).focus()
+    if (data.category === 'Keyboard') wireBoard(form)
+    if (data.category === 'Switch') wireKeylab(form)
+    showPhotos()
+    el.files.onchange = () => {
+      addPhotos(Array.from(el.files.files))
+      el.files.value = ''
+    }
+    el.category.onchange = () => {
+      if (photos.length > 1 && !confirm('카테고리를 바꾸면 대표 사진 한 장만 남습니다. 계속할까요?')) {
+        el.category.value = data.category
+        return
+      }
+      photos = photos.slice(0, 1)
+      data = { category: el.category.value, quantity: el.quantity?.value || 1 }
+      for (const key of ['name', 'maker', 'location', 'seller', 'currency', 'notes', 'purchase_date']) data[key] = el[key].value
+      const price = el.price.value
+      render()
+      el.price.value = price
+      el.name.focus()
+    }
+  }
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (busy) return
+    let id
+    try {
+      const draft = readData(form, data)
+      error.textContent = ''
+      pending(true)
+      id = await db.save(draft, photos)
+    } catch (e) {
+      error.textContent = e.message
+      return
+    } finally {
+      pending(false)
+    }
+    finish(id)
+  }
+  render()
+  dialog.showModal()
+}
