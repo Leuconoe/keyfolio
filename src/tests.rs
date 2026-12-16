@@ -1,0 +1,94 @@
+use super::*;
+use model::parse_price;
+
+#[test]
+fn money_is_exact_and_round_trips() {
+    for (input, formatted) in [
+        ("12345.60", "12,345.6"),
+        ("0.0001", "0.0001"),
+        ("10,000", "10,000"),
+        ("0", "0"),
+    ] {
+        let value = parse_price(input).unwrap().unwrap();
+        assert_eq!(money(value.into()), formatted);
+        assert_eq!(parse_price(formatted), Ok(Some(value)));
+    }
+    assert_eq!(parse_price(""), Ok(None));
+    for invalid in ["1,00", "-12", "2.12555", "1.2.3", "1e4"] {
+        assert!(parse_price(invalid).is_err());
+    }
+}
+
+#[test]
+fn import_preserves_owned_data_and_custom_categories() {
+    let mut store = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let mut item = Item::new(Category::Switch);
+    item.subgroup = "저소음 리니어".into();
+    item.quantity = 90;
+    item.price = parse_price("11.99").unwrap();
+    item.currency = "USD".into();
+    let mut data = Item::new(Category::Switch);
+    data.name = "Demo".into();
+    data.subgroup = "Linear".into();
+    data.variant = "35".into();
+    data.extra.push(("스템 재질".into(), "POM".into()));
+    item.fill_specs(data.clone());
+    item.fill_specs(data);
+    assert_eq!(item.extra.len(), 1);
+    assert_eq!(item.variant, "35");
+    assert_eq!(item.quantity, 90);
+    assert_eq!(item.currency, "USD");
+    assert_eq!(item.price, Some(119900));
+    let id = store.save(&item, None).unwrap();
+    assert!(store.load().unwrap()[0].matches("저소음 pom"));
+    store.delete(id).unwrap();
+    assert_eq!(
+        store.groups().unwrap(),
+        vec![(Category::Switch, "저소음 리니어".into())]
+    );
+}
+
+#[test]
+fn home_navigation() {
+    let ctx = Context::default();
+    home::theme(&ctx);
+    let art = Art::load(&ctx).unwrap();
+    let click = |x: f32, y: f32| {
+        let pos = pos2(x, y);
+        let mut action = None;
+        for pressed in [None, Some(true), Some(false)] {
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
+                ..Default::default()
+            };
+            input.events.push(Event::PointerMoved(pos));
+            if let Some(pressed) = pressed {
+                input.events.push(Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::default(),
+                });
+            }
+            ctx.run_ui(input, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.;
+                action = home::header(ui, Page::Home).or(action);
+                ScrollArea::vertical().show(ui, |ui| {
+                    action = home::landing(ui, &art, &[]).or(action);
+                });
+            })
+            .drop_without_applying_deltas();
+        }
+        action
+    };
+    assert!(matches!(click(167., 455.), Some(Action::Add)));
+    assert!(matches!(
+        click(318., 455.),
+        Some(Action::Go(Page::List(None)))
+    ));
+    assert!(matches!(
+        click(433., 680.),
+        Some(Action::Go(Page::List(Some(Category::Switch))))
+    ));
+    assert!(matches!(click(1100., 35.), Some(Action::Search)));
+}

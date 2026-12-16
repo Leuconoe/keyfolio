@@ -3,6 +3,8 @@
 /photos/
 /backups/
 /exports/
+/ref/
+*.xlsx
 *.db
 *.db-*
 *.sqlite

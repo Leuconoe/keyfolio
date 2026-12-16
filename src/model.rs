@@ -1,0 +1,227 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Category {
+    #[default]
+    Keyboard,
+    Switch,
+    Artisan,
+    Keycaps,
+    Accessory,
+}
+
+impl Category {
+    pub const ALL: [Self; 5] = [
+        Self::Keyboard,
+        Self::Switch,
+        Self::Keycaps,
+        Self::Artisan,
+        Self::Accessory,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Keyboard => "키보드",
+            Self::Switch => "스위치",
+            Self::Artisan => "아티산",
+            Self::Keycaps => "키캡 세트",
+            Self::Accessory => "액세서리",
+        }
+    }
+
+    pub fn fields(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Keyboard => ("배열", "하우징 / 색상"),
+            Self::Switch => ("타입 / 윤활", "작동압 (gf)"),
+            Self::Artisan => ("조형 (Sculpt)", "컬러웨이"),
+            Self::Keycaps => ("프로파일", "재질"),
+            Self::Accessory => ("종류", "규격 / 색상"),
+        }
+    }
+}
+
+pub const MODES: [&str; 3] = ["유선", "2.4G 동글", "블루투스"];
+
+#[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Item {
+    #[serde(skip)]
+    pub id: Option<i64>,
+    pub custom: bool,
+    pub subgroup: String,
+    pub extra: Vec<(String, String)>,
+    pub modes: [bool; 3],
+    pub keycaps: String,
+    pub category: Category,
+    pub name: String,
+    pub maker: String,
+    pub spec: String,
+    pub variant: String,
+    pub bottom_out: String,
+    pub mount: String,
+    pub tuning: String,
+    pub plate: String,
+    pub location: String,
+    pub notes: String,
+    pub quantity: i64,
+    pub seller: String,
+    pub price: Option<i64>,
+    pub currency: String,
+    #[serde(skip)]
+    pub mounted: std::collections::BTreeMap<i64, i64>,
+}
+
+impl Item {
+    pub fn fill_specs(&mut self, data: Item) {
+        for (target, source) in [
+            (&mut self.name, data.name),
+            (&mut self.maker, data.maker),
+            (&mut self.spec, data.spec),
+            (&mut self.variant, data.variant),
+            (&mut self.bottom_out, data.bottom_out),
+            (&mut self.subgroup, data.subgroup),
+        ] {
+            if target.trim().is_empty() {
+                *target = source;
+            }
+        }
+        for (key, value) in data.extra {
+            if let Some((_, old)) = self.extra.iter_mut().find(|(k, _)| *k == key) {
+                if old.trim().is_empty() {
+                    *old = value;
+                }
+            } else {
+                self.extra.push((key, value));
+            }
+        }
+    }
+
+    pub fn new(category: Category) -> Self {
+        Self {
+            category,
+            quantity: 1,
+            currency: "KRW".into(),
+            ..Self::default()
+        }
+    }
+
+    pub fn matches(&self, query: &str) -> bool {
+        let fields = [
+            self.category.label(),
+            &self.name,
+            &self.maker,
+            &self.spec,
+            &self.variant,
+            &self.bottom_out,
+            &self.location,
+            &self.notes,
+            &self.seller,
+            &self.currency,
+            &self.mount,
+            &self.tuning,
+            &self.plate,
+            &self.keycaps,
+            if self.custom { "커스텀" } else { "" },
+            if self.modes == [true; 3] {
+                "트라이모드"
+            } else {
+                ""
+            },
+            if self.modes[0] { MODES[0] } else { "" },
+            if self.modes[1] { MODES[1] } else { "" },
+            if self.modes[2] { MODES[2] } else { "" },
+        ];
+        query.split_whitespace().all(|word| {
+            let word = word.to_lowercase();
+            fields
+                .iter()
+                .any(|field| field.to_lowercase().contains(&word))
+                || self.subgroup.to_lowercase().contains(&word)
+                || self.extra.iter().any(|(key, v)| {
+                    key.to_lowercase().contains(&word) || v.to_lowercase().contains(&word)
+                })
+        })
+    }
+
+    pub fn remaining(&self) -> i64 {
+        if self.category == Category::Switch {
+            self.quantity - self.mounted.values().sum::<i64>()
+        } else {
+            self.quantity
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.name.trim().is_empty() {
+            return Err("품목명을 입력해 주세요.".into());
+        }
+        if !(1..=999999).contains(&self.quantity) {
+            return Err("보유 수량을 확인해 주세요.".into());
+        }
+        if self.category == Category::Keyboard && self.quantity != 1 {
+            return Err("키보드는 한 대씩 등록해 주세요.".into());
+        }
+        if !matches!(self.category, Category::Switch | Category::Keyboard)
+            && !self.mounted.is_empty()
+        {
+            return Err("장착 정보를 확인해 주세요.".into());
+        }
+        if self.mounted.values().any(|&n| !(1..=999999).contains(&n)) || self.remaining() < 0 {
+            return Err("장착 수량이 보유 수량을 초과했습니다.".into());
+        }
+        if self.price.is_some_and(|v| v < 0) {
+            return Err("구매 금액은 0원 이상이어야 합니다.".into());
+        }
+        if self.currency.len() != 3 || !self.currency.bytes().all(|c| c.is_ascii_uppercase()) {
+            return Err("통화 코드는 USD처럼 영문 세 글자로 입력해 주세요.".into());
+        }
+        Ok(())
+    }
+}
+
+// 모든 통화에 같은 배율을 사용해 부동소수점 오차 없이 합산한다.
+const SCALE: i64 = 10_000;
+pub fn parse_price(input: &str) -> Result<Option<i64>, String> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Ok(None);
+    }
+    let (whole, fraction) = input.split_once('.').unwrap_or((input, ""));
+    let invalid = "금액은 숫자로 입력해 주세요. 소수점 아래 네 자리까지 가능합니다.";
+    let mut groups = whole.split(',');
+    let first = groups.next().unwrap_or_default();
+    if first.is_empty()
+        || (whole.contains(',') && first.len() > 3)
+        || groups.any(|g| g.len() != 3)
+        || fraction.len() > 4
+        || !fraction.bytes().all(|c| c.is_ascii_digit())
+        || !whole.bytes().all(|c| c.is_ascii_digit() || c == b',')
+    {
+        return Err(invalid.into());
+    }
+    let units = whole.replace(',', "").parse::<i64>().map_err(|_| invalid)?;
+    let fraction = format!("{fraction:0<4}")
+        .parse::<i64>()
+        .map_err(|_| invalid)?;
+    units
+        .checked_mul(SCALE)
+        .and_then(|n| n.checked_add(fraction))
+        .map(Some)
+        .ok_or_else(|| invalid.into())
+}
+
+pub fn money(amount: i128) -> String {
+    let digits = (amount / i128::from(SCALE)).to_string();
+    let mut result = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            result.push(',');
+        }
+        result.push(c);
+    }
+    let fraction = amount % i128::from(SCALE);
+    if fraction > 0 {
+        result.push_str(format!(".{fraction:04}").trim_end_matches('0'));
+    }
+    result
+}

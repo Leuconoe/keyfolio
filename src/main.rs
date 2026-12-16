@@ -1,0 +1,392 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod editor;
+mod home;
+mod model;
+mod options;
+mod store;
+mod switch_import;
+#[cfg(test)]
+mod tests;
+
+use editor::{Editor, Outcome};
+use eframe::egui::*;
+use home::{Action, Art, LINE, MUTED, VIOLET, bold};
+use model::{Category, Item, money};
+use std::collections::{BTreeMap, HashMap};
+use store::Store;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Home,
+    List(Option<Category>),
+    Purchases,
+}
+
+struct App {
+    art: Art,
+    store: Store,
+    items: Vec<Item>,
+    groups: Vec<(Category, String)>,
+    page: Page,
+    editor: Option<Editor>,
+    photos: HashMap<i64, Option<TextureHandle>>,
+    query: String,
+    subgroup: String,
+    focus: bool,
+    error: String,
+}
+impl App {
+    fn new(ctx: &Context) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        home::theme(ctx);
+        let store = Store::open().map_err(|e| e.to_string())?;
+        Ok(Self {
+            art: Art::load(ctx)?,
+            items: store.load().map_err(|e| e.to_string())?,
+            groups: store.groups().map_err(|e| e.to_string())?,
+            store,
+            page: Page::Home,
+            editor: None,
+            photos: HashMap::new(),
+            query: String::new(),
+            subgroup: String::new(),
+            focus: false,
+            error: String::new(),
+        })
+    }
+
+    fn edit(&mut self, ctx: &Context, item: Item) {
+        match Editor::new(ctx, item, &self.store) {
+            Ok(editor) => self.editor = Some(editor),
+            Err(e) => self.error = e.to_string(),
+        }
+    }
+
+    fn navigate(&mut self, ctx: &Context, action: Action) {
+        self.subgroup.clear();
+        self.query.clear();
+        self.focus = matches!(action, Action::Search);
+        match action {
+            Action::Go(page) => self.page = page,
+            Action::Search => self.page = Page::List(None),
+            Action::Add => {
+                let cat = if let Page::List(Some(c)) = self.page {
+                    c
+                } else {
+                    Category::Keyboard
+                };
+                self.edit(ctx, Item::new(cat));
+            }
+        }
+    }
+
+    fn collection(&mut self, ui: &mut Ui) {
+        let purchases = self.page == Page::Purchases;
+        let cat = if let Page::List(c) = self.page {
+            c
+        } else {
+            None
+        };
+        ui.horizontal(|ui| {
+            ui.heading(if purchases {
+                "구매 내역"
+            } else {
+                "내 컬렉션"
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.add(editor::primary("+ 소장품 등록")).clicked() {
+                    self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
+                }
+                let search = ui.add(
+                    TextEdit::singleline(&mut self.query)
+                        .desired_width(245.)
+                        .hint_text("이름, 제조사, 보관 위치 검색")
+                        .margin(Margin::symmetric(10, 8)),
+                );
+                if self.focus {
+                    search.request_focus();
+                    self.focus = false;
+                }
+            });
+        });
+        ui.add_space(10.);
+        if !purchases {
+            ui.horizontal_wrapped(|ui| {
+                for value in std::iter::once(None).chain(Category::ALL.map(Some)) {
+                    if ui
+                        .selectable_label(cat == value, value.map_or("전체", Category::label))
+                        .clicked()
+                    {
+                        self.page = Page::List(value);
+                        self.subgroup.clear();
+                    }
+                }
+            });
+            if let Some(cat) = cat
+                && self.groups.iter().any(|(c, _)| *c == cat)
+            {
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut self.subgroup, String::new(), "모든 하위 분류");
+                    for (_, group) in self.groups.iter().filter(|(c, _)| *c == cat) {
+                        ui.selectable_value(&mut self.subgroup, group.clone(), group);
+                    }
+                });
+            }
+        }
+        let index: BTreeMap<_, _> = self.items.iter().map(|i| (i.id.unwrap(), i)).collect();
+        let filtered: Vec<_> = self
+            .items
+            .iter()
+            .filter(|i| {
+                cat.is_none_or(|c| i.category == c)
+                    && (!purchases || i.price.is_some())
+                    && (self.subgroup.is_empty() || self.subgroup == i.subgroup)
+                    && (i.matches(&self.query)
+                        || i.mounted.keys().any(|id| index[id].matches(&self.query)))
+            })
+            .collect();
+        if purchases {
+            let mut totals = BTreeMap::<&str, i128>::new();
+            for item in &filtered {
+                *totals.entry(&item.currency).or_default() += i128::from(item.price.unwrap());
+            }
+            ui.horizontal_wrapped(|ui| {
+                for (code, total) in totals {
+                    ui.label(
+                        RichText::new(format!("{code} {}   ", money(total)))
+                            .font(bold(20.))
+                            .color(VIOLET),
+                    );
+                }
+            });
+        }
+        ui.add_space(8.);
+        if filtered.is_empty() {
+            ui.vertical_centered(|ui| {
+                ui.add_space(72.);
+                let (rect, _) = ui.allocate_exact_size(vec2(160., 144.), Sense::hover());
+                self.art
+                    .icon(ui.painter(), cat.unwrap_or_default(), rect.center(), 160.);
+                ui.heading(if !self.query.is_empty() || !self.subgroup.is_empty() {
+                    "검색 결과가 없습니다"
+                } else if purchases {
+                    "구매가를 입력한 품목이 없습니다"
+                } else {
+                    "아직 등록된 소장품이 없습니다"
+                });
+                if !self.query.is_empty() || !self.subgroup.is_empty() {
+                    if ui.button("필터 초기화").clicked() {
+                        self.query.clear();
+                        self.subgroup.clear();
+                    }
+                } else if ui.add(editor::primary("+ 소장품 등록")).clicked() {
+                    self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
+                }
+            });
+            return;
+        }
+        let mut selected = None;
+        ScrollArea::vertical().id_salt("records").show(ui, |ui| {
+            for item in filtered {
+                let id = item.id.unwrap();
+                ui.push_id(id, |ui| {
+                    Frame::new()
+                        .fill(Color32::WHITE)
+                        .stroke(Stroke::new(1., LINE))
+                        .corner_radius(14)
+                        .inner_margin(16)
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let (r, _) = ui.allocate_exact_size(vec2(92., 80.), Sense::hover());
+                                if ui.is_rect_visible(r) {
+                                    let texture = self.photos.entry(id).or_insert_with(|| {
+                                        let bytes = self.store.photo(id).ok()??;
+                                        let img = image::load_from_memory(&bytes)
+                                            .ok()?
+                                            .thumbnail(220, 180)
+                                            .into_rgba8();
+                                        let buf = ColorImage::from_rgba_unmultiplied(
+                                            [img.width() as usize, img.height() as usize],
+                                            img.as_raw(),
+                                        );
+                                        Some(ui.ctx().load_texture(
+                                            format!("photo{id}"),
+                                            buf,
+                                            TextureOptions::LINEAR,
+                                        ))
+                                    });
+                                    if let Some(tex) = texture {
+                                        let size = tex.resolution_vec2();
+                                        let fit = (r.size() / size).min_elem();
+                                        ui.painter().image(
+                                            tex.id(),
+                                            Rect::from_center_size(r.center(), size * fit),
+                                            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                                            Color32::WHITE,
+                                        );
+                                    } else {
+                                        self.art.icon(ui.painter(), item.category, r.center(), 88.);
+                                    }
+                                }
+                                let width = ui.available_width();
+                                ui.vertical(|ui| {
+                                    ui.set_width(width - 190.);
+                                    ui.horizontal_wrapped(|ui| {
+                                        if ui
+                                            .add(
+                                                Button::new(
+                                                    RichText::new(&item.name).font(bold(19.)),
+                                                )
+                                                .frame(false),
+                                            )
+                                            .clicked()
+                                        {
+                                            selected = Some(item.clone());
+                                        }
+                                        ui.colored_label(VIOLET, item.category.label());
+                                        if !item.subgroup.is_empty() {
+                                            ui.colored_label(VIOLET, &item.subgroup);
+                                        }
+                                    });
+                                    let mut meta = vec![format!("#{id}")];
+                                    if item.custom {
+                                        meta.push("커스텀".into());
+                                    }
+                                    for s in [&item.maker, &item.spec, &item.location] {
+                                        if !s.is_empty() {
+                                            meta.push(s.clone());
+                                        }
+                                    }
+                                    if item.category == Category::Switch {
+                                        meta.push(format!(
+                                            "보유 {}개 · 잔여 {}개",
+                                            item.quantity,
+                                            item.remaining()
+                                        ));
+                                    } else if item.quantity > 1 {
+                                        meta.push(format!("{}개", item.quantity));
+                                    }
+                                    if purchases && !item.seller.is_empty() {
+                                        meta.push(item.seller.clone());
+                                    }
+                                    ui.colored_label(MUTED, meta.join("  ·  "));
+                                    if !item.mounted.is_empty() {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.label(if item.category == Category::Switch {
+                                                "장착 키보드"
+                                            } else {
+                                                "장착 스위치"
+                                            });
+                                            for (other, n) in &item.mounted {
+                                                let target = index[other];
+                                                if ui
+                                                    .link(format!(
+                                                        "{} (#{other}) · {n}개",
+                                                        target.name
+                                                    ))
+                                                    .clicked()
+                                                {
+                                                    selected = Some(target.clone());
+                                                }
+                                            }
+                                        });
+                                    }
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if ui.button("수정").clicked() {
+                                        selected = Some(item.clone());
+                                    }
+                                    if let Some(price) = item.price {
+                                        ui.label(format!(
+                                            "{} {}",
+                                            item.currency,
+                                            money(price.into())
+                                        ));
+                                    }
+                                });
+                            });
+                        });
+                });
+            }
+        });
+        if let Some(item) = selected {
+            self.edit(ui.ctx(), item);
+        }
+    }
+
+    fn screen(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let mut action = home::header(ui, self.page);
+        if self.editor.is_none() && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) {
+            action = Some(Action::Search);
+        }
+        if !self.error.is_empty() {
+            ui.colored_label(Color32::DARK_RED, &self.error);
+        }
+        if self.page == Page::Home {
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    action = home::landing(ui, &self.art, &self.items).or(action);
+                });
+        } else {
+            let pad = home::margin(ui.available_width()) as i8;
+            Frame::new()
+                .inner_margin(Margin::symmetric(pad, 30))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 10.;
+                    self.collection(ui);
+                });
+        }
+        if let Some(a) = action
+            && self.editor.is_none()
+        {
+            self.navigate(&ctx, a);
+        }
+        if let Some(editor) = &mut self.editor
+            && let Some(outcome) = editor.show(&ctx, &self.items, &self.groups, &mut self.store)
+        {
+            if !matches!(outcome, Outcome::Cancel) {
+                self.photos.clear();
+                match (self.store.load(), self.store.groups()) {
+                    (Ok(items), Ok(groups)) => {
+                        self.items = items;
+                        self.groups = groups;
+                        if editor.item.id.is_none() {
+                            self.page = Page::List(Some(editor.item.category));
+                            self.query.clear();
+                            self.subgroup.clear();
+                        }
+                    }
+                    (Err(e), _) | (_, Err(e)) => self.error = e.to_string(),
+                }
+            }
+            self.editor = None;
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        CentralPanel::default()
+            .frame(Frame::new().fill(ui.visuals().panel_fill))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.;
+                self.screen(ui);
+            });
+    }
+}
+
+fn main() -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_inner_size([1280., 800.])
+            .with_min_inner_size([860., 600.]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Keyfolio · Keyboards Manager",
+        options,
+        Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)?))),
+    )
+}
