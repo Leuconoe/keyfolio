@@ -1,6 +1,6 @@
 # Keyfolio
 
-[소개 페이지](https://leuconoe.github.io/keyfolio/) · [Windows 자동 빌드](https://github.com/Leuconoe/keyfolio/actions/workflows/windows.yml) · [이슈 목록](https://github.com/Leuconoe/keyfolio/issues)
+[소개 페이지](https://leuconoe.github.io/keyfolio/) · [최신 Windows 버전](https://github.com/Leuconoe/keyfolio/releases/latest) · [Windows 자동 빌드](https://github.com/Leuconoe/keyfolio/actions/workflows/windows.yml) · [이슈 목록](https://github.com/Leuconoe/keyfolio/issues)
 
 어떤 키보드에 어떤 스위치를 몇 개 꽂았는지, 서랍에 몇 개가 남았는지 한눈에 확인하는 개인용 키보드 컬렉션 앱입니다. 키보드와 스위치, 키캡 세트, 아티산, 액세서리를 사진과 함께 내 PC에 보관합니다.
 
@@ -8,7 +8,7 @@
 
 ## 시작하기
 
-자동 빌드에서 성공한 실행을 열고 **Artifacts**의 Windows ZIP을 내려받습니다. 압축을 풀고 `keyfolio.exe`를 실행하세요. 공식 빌드는 이슈 접수용 Worker 주소가 설정되어 있습니다.
+[최신 릴리스](https://github.com/Leuconoe/keyfolio/releases/latest)의 **Assets**에서 `Keyfolio-v…-windows-x64.zip`을 내려받습니다. 압축을 풀고 `keyfolio.exe`를 실행하세요. 공식 빌드는 이슈 접수용 Worker 주소가 설정되어 있습니다.
 
 ### 소스에서 실행하기
 
@@ -36,6 +36,14 @@ cargo build --release --locked
 3. **내 컬렉션 → 스위치**에서 장착한 키보드 이름과 잔여 23개를 확인합니다. 키보드 이름을 클릭하면 읽기 전용 상세 화면이 열립니다. 수정하려면 **수정**을 선택하세요. 다른 키보드로 옮길 때는 기존 장착 수량을 먼저 줄이고 저장합니다.
 
 홈의 카드에는 등록한 **품목 수**가 표시됩니다. 스위치 90개를 한 묶음으로 등록하면 한 품목으로 셉니다. `Ctrl + K`로 품목명, 제조사, 하위 카테고리, 보관 위치와 연결된 품목을 검색할 수 있습니다.
+
+## 내 컬렉션과 구매 내역
+
+**그리드**에서는 품목별 수량과 구매가를 표로 비교하고, **섬네일**에서는 대표 사진을 크게 볼 수 있습니다. **디테일**에서는 연결된 키보드와 부품까지 확인할 수 있습니다. 검색 결과를 유지한 채 보기를 전환할 수 있으며 마지막 보기 방식은 다음 실행에도 적용됩니다.
+
+**등록 내역에서 찾기**를 펼치면 현재 목록 안에서 검색해 품목을 열 수 있습니다. **보기**는 읽기 전용이고 **수정**에서만 저장과 삭제가 가능합니다. 보기에서 수정으로 들어간 뒤 취소하면 이전 정보로 돌아갑니다.
+
+등록·수정 화면에서 이전 입력값이 있는 칸 옆의 화살표를 누르세요. 같은 카테고리에 저장된 이름, 제조사, 사양, 보관 위치, 구매처와 사용자 항목 등을 검색하고 선택할 수 있습니다. 메모와 사용자 항목 값도 현재 저장된 품목에서만 가져옵니다.
 
 | 분류 | 기록할 수 있는 정보 |
 | --- | --- |
@@ -107,7 +115,7 @@ cargo clippy --locked --all-targets -- -D warnings
 
 [GitHub Pages 소개 페이지](docs/index.html)는 정적 웹사이트입니다. 앱은 Windows x64에서 테스트했습니다. 웹 앱으로 옮길 때는 egui의 WebRunner와 함께 저장소, 파일 처리, 클립보드 및 외부 요청을 브라우저용으로 분리해야 합니다.
 
-소개 페이지 파일을 `main`에 올리면 Pages에 자동 배포합니다. 앱 변경 시 Windows에서 검사와 테스트를 통과한 ZIP을 30일 동안 보관합니다. `Cargo.toml` 버전에 맞춘 `vX.Y.Z` 태그를 푸시하면 GitHub Releases에 ZIP과 SHA-256 체크섬을 게시합니다. Worker는 별도 배포하며 토큰은 Cloudflare Secret으로만 관리합니다.
+개발은 `develop`에서 진행합니다. `main`에 병합하면 Windows에서 검사와 테스트를 거쳐 GitHub Releases에 ZIP과 SHA-256 체크섬을 게시합니다. `main`에 직접 푸시해도 같은 작업이 실행됩니다. 첫 릴리스 태그는 `Cargo.toml`의 버전으로 정하고, 같은 버전의 후속 빌드에는 `-build.실행번호`를 붙입니다. 소개 페이지 파일이 바뀌면 Pages도 자동 배포합니다. Worker는 별도 배포하며 토큰은 Cloudflare Secret으로만 관리합니다.
 
 테스트는 로컬에서 실행하며 실제 외부 서비스에 데이터를 보내지 않습니다.
 

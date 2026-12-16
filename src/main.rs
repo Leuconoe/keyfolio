@@ -17,6 +17,7 @@ mod switch_import;
 #[cfg(test)]
 mod tests;
 mod transfer;
+mod views;
 
 use editor::{Editor, Outcome};
 use eframe::egui::*;
@@ -153,7 +154,8 @@ impl App {
                 if ui.add(editor::primary(tr("+ 소장품 등록"))).clicked() {
                     self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
                 }
-                let search = ui.add(
+                let search = crate::home::input(
+                    ui,
                     TextEdit::singleline(&mut self.query)
                         .desired_width(245.)
                         .hint_text(tr("이름, 제조사, 보관 위치 검색"))
@@ -225,6 +227,10 @@ impl App {
             });
         }
         ui.add_space(8.);
+        if let Some(action) = views::toolbar(ui, &mut self.pref.view, &filtered) {
+            self.open_item(ui.ctx(), action);
+            return;
+        }
         if filtered.is_empty() {
             ui.vertical_centered(|ui| {
                 ui.add_space(72.);
@@ -249,7 +255,22 @@ impl App {
             });
             return;
         }
-        let mut editing = false;
+        let mut photos = views::Photos {
+            cache: &mut self.photos,
+            store: &self.store,
+            art: &self.art,
+        };
+        if self.pref.view != views::View::Details {
+            let action = if self.pref.view == views::View::Grid {
+                views::grid(ui, &filtered)
+            } else {
+                views::thumbnails(ui, &filtered, &mut photos)
+            };
+            if let Some(action) = action {
+                self.open_item(ui.ctx(), action);
+            }
+            return;
+        }
         let mut selected = None;
         ScrollArea::vertical().id_salt("records").show(ui, |ui| {
             for item in filtered {
@@ -266,41 +287,12 @@ impl App {
                                 let (r, photo) =
                                     ui.allocate_exact_size(vec2(92., 80.), Sense::click());
                                 if photo.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                                    selected = Some(item.clone());
+                                    selected = Some(views::Open::View(item.clone()));
                                 }
-                                if ui.is_rect_visible(r) {
-                                    let texture = self.photos.entry(id).or_insert_with(|| {
-                                        let bytes = self.store.photo(id).ok()??;
-                                        let img = image::load_from_memory(&bytes)
-                                            .ok()?
-                                            .thumbnail(220, 180)
-                                            .into_rgba8();
-                                        let buf = ColorImage::from_rgba_unmultiplied(
-                                            [img.width() as usize, img.height() as usize],
-                                            img.as_raw(),
-                                        );
-                                        Some(ui.ctx().load_texture(
-                                            format!("photo{id}"),
-                                            buf,
-                                            TextureOptions::LINEAR,
-                                        ))
-                                    });
-                                    if let Some(tex) = texture {
-                                        let size = tex.resolution_vec2();
-                                        let fit = (r.size() / size).min_elem();
-                                        ui.painter().image(
-                                            tex.id(),
-                                            Rect::from_center_size(r.center(), size * fit),
-                                            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                                            Color32::WHITE,
-                                        );
-                                    } else {
-                                        self.art.icon(ui.painter(), item.category, r.center(), 88.);
-                                    }
-                                }
+                                photos.paint(ui, item, r);
                                 let width = ui.available_width();
                                 ui.vertical(|ui| {
-                                    ui.set_width(width - 190.);
+                                    ui.set_width(width - 268.);
                                     ui.horizontal_wrapped(|ui| {
                                         if ui
                                             .add(
@@ -311,7 +303,7 @@ impl App {
                                             )
                                             .clicked()
                                         {
-                                            selected = Some(item.clone());
+                                            selected = Some(views::Open::View(item.clone()));
                                         }
                                         ui.colored_label(VIOLET, tr(item.category.label()));
                                         if !item.subgroup.is_empty() {
@@ -352,7 +344,8 @@ impl App {
                                                     .link(format!("{} (#{other})", target.name))
                                                     .clicked()
                                                 {
-                                                    selected = Some(target.clone());
+                                                    selected =
+                                                        Some(views::Open::View(target.clone()));
                                                 }
                                             }
                                         });
@@ -374,7 +367,8 @@ impl App {
                                                     ))
                                                     .clicked()
                                                 {
-                                                    selected = Some(target.clone());
+                                                    selected =
+                                                        Some(views::Open::View(target.clone()));
                                                 }
                                             }
                                         });
@@ -382,8 +376,10 @@ impl App {
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if ui.button(tr("수정")).clicked() {
-                                        editing = true;
-                                        selected = Some(item.clone());
+                                        selected = Some(views::Open::Edit(item.clone()));
+                                    }
+                                    if ui.button(tr("보기")).clicked() {
+                                        selected = Some(views::Open::View(item.clone()));
                                     }
                                     if let Some(price) = item.price {
                                         ui.label(format!(
@@ -398,16 +394,25 @@ impl App {
                 });
             }
         });
-        if let Some(item) = selected {
-            self.edit(ui.ctx(), item);
-            if let Some(editor) = &mut self.editor {
-                editor.read_only = !editing;
-            }
+        if let Some(action) = selected {
+            self.open_item(ui.ctx(), action);
+        }
+    }
+
+    fn open_item(&mut self, ctx: &Context, action: views::Open) {
+        let (item, read_only) = match action {
+            views::Open::View(item) => (item, true),
+            views::Open::Edit(item) => (item, false),
+        };
+        self.edit(ctx, item);
+        if let Some(editor) = &mut self.editor {
+            editor.read_only = read_only;
         }
     }
 
     fn screen(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        let prior = self.pref.clone();
         self.pref.language.activate();
         let mut action = home::header(ui, self.page);
         if !self.settings.open
@@ -444,7 +449,6 @@ impl App {
         {
             self.navigate(&ctx, a);
         }
-        let prior = self.pref.clone();
         if self.settings.open
             && self
                 .settings
