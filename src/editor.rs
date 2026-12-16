@@ -54,28 +54,103 @@ pub enum Outcome {
     Deleted,
 }
 
-fn field(ui: &mut Ui, caption: &str, value: &mut String) {
+fn matching_values<'a>(values: impl Iterator<Item = &'a str>, query: &str) -> Vec<&'a str> {
+    let mut seen = std::collections::HashSet::new();
+    let query = query.trim().to_lowercase();
+    values
+        .map(str::trim)
+        .filter(|value| {
+            let key = value.to_lowercase();
+            !key.is_empty() && query.split_whitespace().all(|q| key.contains(q)) && seen.insert(key)
+        })
+        .collect()
+}
+
+#[test]
+fn previous_entries_are_searchable_and_unique() {
+    let values = [" HMX Reze ", "", "hmx reze", "HMX Violet", "한글 키캡"];
+    assert_eq!(matching_values(values.into_iter(), "ReZ hmx"), ["HMX Reze"]);
+    assert_eq!(matching_values(values.into_iter(), "키캡"), ["한글 키캡"]);
+    assert_eq!(matching_values(values.into_iter(), "").len(), 3);
+}
+
+pub fn previous<'a>(
+    ui: &mut Ui,
+    value: &mut String,
+    width: f32,
+    hint: &str,
+    values: impl Iterator<Item = &'a str>,
+) {
+    let mut values = values.filter(|s| !s.trim().is_empty()).peekable();
+    let any = values.peek().is_some();
+    let id = ui.next_auto_id();
+    let reserve = if any {
+        38. + ui.spacing().item_spacing.x
+    } else {
+        0.
+    };
+    home::input(
+        ui,
+        TextEdit::singleline(value)
+            .hint_text(hint)
+            .desired_width((width - reserve).max(60.))
+            .margin(Margin::symmetric(9, 7)),
+    );
+    if any {
+        ComboBox::from_id_salt(("previous", id))
+            .selected_text("")
+            .width(38.)
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                let q = filter_box(ui);
+                let matches = matching_values(values, &q);
+                if matches.is_empty() {
+                    ui.label(tr("검색 결과 없음"));
+                }
+                for option in matches {
+                    if ui
+                        .selectable_label(value.as_str() == option, option)
+                        .clicked()
+                    {
+                        *value = option.to_owned();
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tr("이전 입력값 검색"));
+    }
+}
+
+fn field<'a>(
+    ui: &mut Ui,
+    caption: &str,
+    value: &mut String,
+    values: impl Iterator<Item = &'a str>,
+) {
     ui.vertical(|ui| {
         ui.label(RichText::new(caption).color(MUTED));
-        ui.add(
-            TextEdit::singleline(value)
-                .desired_width(f32::INFINITY)
-                .margin(Margin::symmetric(9, 7)),
-        );
+        ui.horizontal(|ui| previous(ui, value, ui.available_width(), "", values));
     });
 }
 
-fn choices(ui: &mut Ui, caption: &str, value: &mut String, choices: &[&str]) {
+fn choices<'a>(
+    ui: &mut Ui,
+    caption: &str,
+    value: &mut String,
+    choices: &[&str],
+    saved: impl Iterator<Item = &'a str>,
+) {
     ui.horizontal(|ui| {
         ui.add_sized([122., 32.], Label::new(caption));
         let mut localized = options::display(value, choices);
-        if ui
-            .add(
-                TextEdit::singleline(&mut localized)
-                    .hint_text(tr("직접 입력 또는 목록에서 복수 선택"))
-                    .desired_width(350.),
-            )
-            .changed()
+        if home::input(
+            ui,
+            TextEdit::singleline(&mut localized)
+                .hint_text(tr("직접 입력 또는 목록에서 복수 선택"))
+                .desired_width(350.),
+        )
+        .changed()
         {
             *value = options::from_display(&localized, choices);
         }
@@ -86,7 +161,8 @@ fn choices(ui: &mut Ui, caption: &str, value: &mut String, choices: &[&str]) {
             .show_ui(ui, |ui| {
                 let query = filter_box(ui);
                 let mut found = false;
-                for &choice in choices {
+                let saved = saved.flat_map(|s| s.split(','));
+                for choice in matching_values(choices.iter().copied().chain(saved), "") {
                     if !choice.to_lowercase().contains(&query)
                         && !tr(choice).to_lowercase().contains(&query)
                     {
@@ -94,7 +170,12 @@ fn choices(ui: &mut Ui, caption: &str, value: &mut String, choices: &[&str]) {
                     }
                     found = true;
                     let selected = value.split(',').any(|part| part.trim() == choice);
-                    if ui.selectable_label(selected, tr(choice)).clicked() {
+                    let label = if choices.contains(&choice) {
+                        tr(choice)
+                    } else {
+                        choice
+                    };
+                    if ui.selectable_label(selected, label).clicked() {
                         options::toggle(value, choice);
                     }
                 }
@@ -130,7 +211,8 @@ pub fn currencies(ui: &mut Ui, code: &mut String, manual: &mut bool) {
             code.clear();
         }
         if *manual {
-            let edit = ui.add(
+            let edit = home::input(
+                ui,
                 TextEdit::singleline(code)
                     .desired_width(61.)
                     .char_limit(3)
@@ -144,13 +226,18 @@ pub fn currencies(ui: &mut Ui, code: &mut String, manual: &mut bool) {
     });
 }
 
-fn filter_box(ui: &mut Ui) -> String {
+pub fn filter_box(ui: &mut Ui) -> String {
     let id = ui.scope_id().with("filter");
-    let mut filter = ui.data(|d| d.get_temp::<String>(id));
+    let frame = ui.ctx().cumulative_frame_nr();
+    let mut filter = ui
+        .data(|d| d.get_temp::<(u64, String)>(id))
+        .filter(|(prior, _)| frame.saturating_sub(*prior) <= 1)
+        .map(|(_, text)| text);
     let fresh = filter.is_none();
     let text = filter.get_or_insert_default();
     ui.set_min_width(205.);
-    let response = ui.add(
+    let response = home::input(
+        ui,
         TextEdit::singleline(text)
             .desired_width(193.)
             .hint_text(tr("검색")),
@@ -159,7 +246,7 @@ fn filter_box(ui: &mut Ui) -> String {
         response.request_focus();
     }
     let normalized = text.trim().to_lowercase();
-    ui.data_mut(|d| d.insert_temp(id, text.clone()));
+    ui.data_mut(|d| d.insert_temp(id, (frame, text.clone())));
     normalized
 }
 
@@ -491,7 +578,10 @@ impl Editor {
             return;
         }
         {
-            ui.add(TextEdit::singleline(filter).hint_text(tr("장착 대상 검색")));
+            home::input(
+                ui,
+                TextEdit::singleline(filter).hint_text(tr("장착 대상 검색")),
+            );
         }
         others.sort_by_key(|x| !it.mounted.contains_key(&x.id.unwrap()));
         let mut found = false;
@@ -511,8 +601,7 @@ impl Editor {
                         it.quantity
                     };
                     let limit = max.max(n);
-                    if ui
-                        .add(DragValue::new(&mut n).range(0..=limit).suffix(tr("개")))
+                    if home::input(ui, DragValue::new(&mut n).range(0..=limit).suffix(tr("개")))
                         .changed()
                     {
                         if n == 0 {
@@ -588,9 +677,11 @@ impl Editor {
         self.picture(ui);
         let i = &mut self.item;
         let cat = i.category;
+        let saved = items.iter().filter(|it| it.category == cat);
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("하위 카테고리"));
-            ui.add(
+            home::input(
+                ui,
                 TextEdit::singleline(&mut i.subgroup)
                     .desired_width(285.)
                     .hint_text(tr("새 이름 입력 후 저장하면 추가됩니다")),
@@ -621,7 +712,12 @@ impl Editor {
                 });
         });
         ui.columns(2, |cols| {
-            field(&mut cols[0], tr("품목명 *"), &mut i.name);
+            field(
+                &mut cols[0],
+                tr("품목명 *"),
+                &mut i.name,
+                saved.clone().map(|it| it.name.as_str()),
+            );
             field(
                 &mut cols[1],
                 if cat == Category::Artisan {
@@ -630,23 +726,44 @@ impl Editor {
                     tr("제조사")
                 },
                 &mut i.maker,
+                saved.clone().map(|it| it.maker.as_str()),
             );
         });
         ui.collapsing(tr("상세 사양 및 튜닝"), |ui| {
             ui.columns(2, |cols| {
                 let (a, b) = cat.fields();
-                field(&mut cols[0], tr(a), &mut i.spec);
-                field(&mut cols[1], tr(b), &mut i.variant);
+                field(
+                    &mut cols[0],
+                    tr(a),
+                    &mut i.spec,
+                    saved.clone().map(|it| it.spec.as_str()),
+                );
+                field(
+                    &mut cols[1],
+                    tr(b),
+                    &mut i.variant,
+                    saved.clone().map(|it| it.variant.as_str()),
+                );
             });
             if cat == Category::Switch {
                 ui.columns(2, |cols| {
-                    field(&mut cols[0], tr("바닥압 (gf)"), &mut i.bottom_out);
+                    field(
+                        &mut cols[0],
+                        tr("바닥압 (gf)"),
+                        &mut i.bottom_out,
+                        saved.clone().map(|it| it.bottom_out.as_str()),
+                    );
                     cols[1].checkbox(&mut i.custom, tr("커스텀 스위치"));
                 });
             }
             if cat == Category::Keyboard {
                 ui.columns(2, |cols| {
-                    field(&mut cols[0], tr("색상"), &mut i.color);
+                    field(
+                        &mut cols[0],
+                        tr("색상"),
+                        &mut i.color,
+                        saved.clone().map(|it| it.color.as_str()),
+                    );
                     cols[1].checkbox(&mut i.custom, tr("커스텀 키보드"));
                 });
                 ui.horizontal_wrapped(|ui| {
@@ -660,9 +777,27 @@ impl Editor {
                         ui.checkbox(value, tr(mode));
                     }
                 });
-                choices(ui, tr("결합 방식"), &mut i.mount, options::MOUNTS);
-                choices(ui, tr("폼 및 하우징 튜닝"), &mut i.tuning, options::TUNING);
-                choices(ui, tr("보강판"), &mut i.plate, options::PLATES);
+                choices(
+                    ui,
+                    tr("결합 방식"),
+                    &mut i.mount,
+                    options::MOUNTS,
+                    saved.clone().map(|it| it.mount.as_str()),
+                );
+                choices(
+                    ui,
+                    tr("폼 및 하우징 튜닝"),
+                    &mut i.tuning,
+                    options::TUNING,
+                    saved.clone().map(|it| it.tuning.as_str()),
+                );
+                choices(
+                    ui,
+                    tr("보강판"),
+                    &mut i.plate,
+                    options::PLATES,
+                    saved.clone().map(|it| it.plate.as_str()),
+                );
             }
         });
         ui.columns(2, |cols| {
@@ -674,16 +809,23 @@ impl Editor {
                     tr("보관 위치")
                 },
                 &mut i.location,
+                saved.clone().map(|it| it.location.as_str()),
             );
-            field(&mut cols[1], tr("구매처 / 입수 경로"), &mut i.seller);
+            field(
+                &mut cols[1],
+                tr("구매처 / 입수 경로"),
+                &mut i.seller,
+                saved.clone().map(|it| it.seller.as_str()),
+            );
         });
         ui.horizontal(|ui| {
             if cat != Category::Keyboard {
                 ui.label(tr("보유 수량"));
-                ui.add(DragValue::new(&mut i.quantity).range(1..=999999));
+                home::input(ui, DragValue::new(&mut i.quantity).range(1..=999999));
             }
             ui.label(tr("총 구매가"));
-            ui.add(
+            home::input(
+                ui,
                 TextEdit::singleline(&mut self.price)
                     .desired_width(128.)
                     .hint_text(tr("미입력")),
@@ -729,10 +871,17 @@ impl Editor {
                             }
                         });
                 } else {
-                    ui.add(
-                        TextEdit::singleline(&mut i.keycaps)
-                            .hint_text(tr("장착 키캡 이름 직접 입력"))
-                            .desired_width(332.),
+                    previous(
+                        ui,
+                        &mut i.keycaps,
+                        332.,
+                        tr("장착 키캡 이름 직접 입력"),
+                        saved.clone().map(|it| it.keycaps.as_str()).chain(
+                            items
+                                .iter()
+                                .filter(|it| it.category == Category::Keycaps)
+                                .map(|it| it.name.as_str()),
+                        ),
                     );
                 }
             });
@@ -744,10 +893,17 @@ impl Editor {
                         &mounted_count(i, items, Category::Switch).to_string(),
                     ));
                 } else {
-                    ui.add(
-                        TextEdit::singleline(&mut i.switch_name)
-                            .hint_text(tr("스위치 이름 직접 입력"))
-                            .desired_width(332.),
+                    previous(
+                        ui,
+                        &mut i.switch_name,
+                        332.,
+                        tr("스위치 이름 직접 입력"),
+                        saved.clone().map(|it| it.switch_name.as_str()).chain(
+                            items
+                                .iter()
+                                .filter(|it| it.category == Category::Switch)
+                                .map(|it| it.name.as_str()),
+                        ),
                     );
                 }
             });
@@ -763,7 +919,7 @@ impl Editor {
                     });
                 }
                 if self.bundled {
-                    self.prebuilt.show(ui);
+                    self.prebuilt.show(ui, items);
                 } else {
                     self.links(ui, items, false);
                 }
@@ -784,19 +940,32 @@ impl Editor {
             .id_salt("switch_mount")
             .show(ui, |ui| self.links(ui, items, false));
         }
-        field(ui, tr("메모"), &mut self.item.notes);
+        field(
+            ui,
+            tr("메모"),
+            &mut self.item.notes,
+            saved.clone().map(|it| it.notes.as_str()),
+        );
         let mut remove = None;
         for (index, (label, value)) in self.item.extra.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                ui.add(
-                    TextEdit::singleline(label)
-                        .desired_width(180.)
-                        .hint_text(tr("항목명")),
+                let extras = saved.clone().flat_map(|it| it.extra.iter());
+                previous(
+                    ui,
+                    label,
+                    192.,
+                    tr("항목명"),
+                    extras.clone().map(|(key, _)| key.as_str()),
                 );
-                ui.add(
-                    TextEdit::singleline(value)
-                        .desired_width(320.)
-                        .hint_text(tr("값")),
+                let key = label.trim().to_lowercase();
+                previous(
+                    ui,
+                    value,
+                    328.,
+                    tr("값"),
+                    extras
+                        .filter(|(k, _)| !key.is_empty() && k.trim().to_lowercase() == key)
+                        .map(|(_, v)| v.as_str()),
                 );
                 if ui.button(tr("제거")).clicked() {
                     remove = Some(index);
@@ -861,7 +1030,8 @@ impl Editor {
                 ui.colored_label(
                     VIOLET,
                     format!(
-                        "{}  ·  #{}",
+                        "{}  ·  {}  ·  #{}",
+                        tr("보기 모드"),
                         tr(item.category.label()),
                         item.id.unwrap_or_default()
                     ),
@@ -1026,7 +1196,12 @@ impl Editor {
                 } else {
                     tr("소장품 등록").into()
                 };
-                ui.heading(title);
+                ui.horizontal(|ui| {
+                    ui.heading(title);
+                    if self.item.id.is_some() {
+                        ui.colored_label(VIOLET, tr("수정 모드"));
+                    }
+                });
                 ScrollArea::vertical()
                     .id_salt("form")
                     .max_height(ctx.content_rect().height() - 225.)

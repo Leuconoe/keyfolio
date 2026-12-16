@@ -16,6 +16,7 @@ fn default_report_url() -> String {
 #[serde(default)]
 pub struct Preferences {
     pub language: Language,
+    pub view: crate::views::View,
     pub currency: String,
     pub start_list: bool,
     pub auto_photo: bool,
@@ -28,6 +29,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             language: Language::default(),
+            view: crate::views::View::default(),
             currency: "KRW".into(),
             start_list: false,
             auto_photo: true,
@@ -140,6 +142,7 @@ impl Settings {
                         if restored{
                             let mut restored_pref=Preferences::load(store);
                             restored_pref.language=pref.language;
+                            restored_pref.view=pref.view;
                             restored_pref.folder=pref.folder.clone();
                             restored_pref.endpoint=pref.endpoint.clone();
                             restored_pref.sync_enabled=false;
