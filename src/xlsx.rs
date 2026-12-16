@@ -383,7 +383,7 @@ fn standard(book: &mut Book<'_>) -> Result<Plan, String> {
     Ok(plan)
 }
 
-fn validate(plan: &mut Plan) {
+pub(crate) fn validate(plan: &mut Plan) {
     let mut items = HashMap::new();
     for row in &plan.rows {
         if row.key.is_empty() || items.insert(&row.key, &row.item).is_some() {

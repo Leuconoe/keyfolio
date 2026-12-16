@@ -12,6 +12,7 @@ on:
       - src/options.rs
       - src/model.rs
       - src/sheet_plan.rs
+      - src/share_format.rs
       - src/sheet_photos.rs
       - src/xlsx.rs
       - src/xlsx/**

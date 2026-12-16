@@ -86,6 +86,7 @@ pub struct Settings {
     report: report::Report,
     transfer: transfer::Transfer,
     excel: crate::sheet_import::Import,
+    share: crate::share::Share,
     drive: drive::Drive,
     manual: bool,
     code: String,
@@ -124,7 +125,7 @@ impl Settings {
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.button(tr("닫기")).clicked(){self.open=false;}});
             });
             ui.horizontal_wrapped(|ui|{
-                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트"].iter().enumerate(){
+                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트","컬렉션 공유"].iter().enumerate(){
                     ui.selectable_value(&mut self.tab,n,tr(label));
                 }
             });
@@ -194,6 +195,7 @@ impl Settings {
                         });
                         ui.label(tr(&self.status));
                     }
+                    4=>restored=self.share.show(ui,items,store),
                     _=>self.report.show(ui),
                 }
             });
@@ -203,6 +205,9 @@ impl Settings {
         }
         if !self.open || self.tab != 1 {
             self.excel = Default::default();
+        }
+        if !self.open || self.tab != 4 {
+            self.share = Default::default();
         }
         restored
     }
@@ -221,7 +226,7 @@ fn settings_tabs_keep_the_same_height_and_fit_the_window() {
         (1920., 1080., 800.),
     ] {
         let screen = Rect::from_min_size(Pos2::ZERO, vec2(width, height));
-        for tab in 0..4 {
+        for tab in 0..5 {
             settings.tab = tab;
             // egui는 이전 프레임에서 측정한 크기로 모달을 중앙에 배치한다.
             for _ in 0..2 {

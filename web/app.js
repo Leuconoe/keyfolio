@@ -1,6 +1,7 @@
 import { openCollection } from './db.js'
 import { categories, money, escapeHTML as esc } from './shared.js'
 import { edit } from './editor.js'
+import { share } from './share.js'
 
 const $ = selector => document.querySelector(selector)
 const dialog = $('dialog')
@@ -295,11 +296,12 @@ function settings() {
     <label class="check"><input type="checkbox" id="hide-totals" ${hidePurchaseTotals ? 'checked' : ''}>총 금액 숨김</label>
     <p class="muted">통화별 합계만 숨깁니다. 개별 품목의 구매가는 계속 표시됩니다.</p>
     <h3>데이터 관리</h3>
-    <div class="row"><button id="excel">Excel 가져오기</button>
+    <div class="row"><button id="share">컬렉션 공유</button><button id="excel">Excel 가져오기</button>
       <button data-storage>DB 가져오기 · 내보내기 →</button></div>
     <p><a href="../" target="_blank" rel="noopener">데스크톱 버전 안내 ↗</a> · <a href="sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js 라이선스</a></p>`,
     '<button class="primary" id="done">완료</button>')
   $('#done').onclick = () => dialog.close()
+  $('#share').onclick = () => share({dialog,modal,db,items,specs,refresh,notify})
   $('#excel').onclick = excel
   $('#hide-totals').onchange = event => {
     hidePurchaseTotals = event.target.checked
