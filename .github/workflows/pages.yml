@@ -6,6 +6,7 @@ on:
       - docs/index.html
       - docs/site.*
       - docs/assets/**
+      - assets/Keyfolio-template.xlsx
       - web/**
       - src/schema.sql
       - src/options.rs

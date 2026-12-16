@@ -5,6 +5,7 @@
 /exports/
 /ref/
 *.xlsx
+!/assets/Keyfolio-template.xlsx
 *.db
 *.db-*
 *.sqlite

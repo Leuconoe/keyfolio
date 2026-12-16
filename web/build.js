@@ -19,6 +19,7 @@ for (const file of ['index.html', 'app.css', 'app.js', 'editor.js', 'db.js', 'sh
   cpSync(file, out + '/' + file)
 }
 cpSync('../src/schema.sql', out + '/schema.sql')
+cpSync('../assets/Keyfolio-template.xlsx', out + '/Keyfolio-template.xlsx')
 for (const file of ['sql-wasm.js', 'sql-wasm.wasm']) {
   cpSync('node_modules/sql.js/dist/' + file, out + '/' + file)
 }

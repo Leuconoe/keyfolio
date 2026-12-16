@@ -51,7 +51,12 @@ pub(super) fn date(value: &Data) -> String {
     if text.len() == 8 && text.bytes().all(|b| b.is_ascii_digit()) {
         return format!("{}-{}-{}", &text[..4], &text[4..6], &text[6..]);
     }
-    if let Ok(dt) = text.parse::<jiff::civil::DateTime>() {
+    // 일부 편집기는 날짜 셀을 UTC 자정으로 기록한다. 구매일은 현지 시각으로 변환하지 않는다.
+    let timestamp = text
+        .strip_suffix('Z')
+        .filter(|s| s.contains('T'))
+        .unwrap_or(text);
+    if let Ok(dt) = timestamp.parse::<jiff::civil::DateTime>() {
         return dt.date().to_string();
     }
     let mut parts = text
@@ -449,6 +454,10 @@ mod tests {
             assert_eq!(date(&Data::String(text.into())), "2025-01-02");
         }
         assert_eq!(date(&Data::Empty), "");
+        assert_eq!(
+            date(&Data::DateTimeIso("2026-03-15T00:00:00.000Z".into())),
+            "2026-03-15"
+        );
         assert_eq!(date(&Data::String("잘못된 날짜".into())), "잘못된 날짜");
     }
 
