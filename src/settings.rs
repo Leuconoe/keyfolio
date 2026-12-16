@@ -3,6 +3,14 @@ use eframe::egui::*;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
+fn default_report_url() -> String {
+    option_env!("KEYFOLIO_REPORT_URL")
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+        .unwrap_or("https://keyfolio-reports.n-leuconoe.workers.dev")
+        .to_owned()
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Preferences {
@@ -22,23 +30,26 @@ impl Default for Preferences {
             auto_photo: true,
             snapshot: [true; 10],
             sync_enabled: false,
-            endpoint: option_env!("KEYFOLIO_REPORT_URL")
-                .unwrap_or_default()
-                .to_string(),
+            endpoint: default_report_url(),
             folder: String::new(),
         }
     }
 }
 impl Preferences {
     pub fn load(db: &Store) -> Self {
-        db.0.query_row("SELECT value FROM preferences WHERE key='ui'", [], |r| {
-            r.get::<_, String>(0)
-        })
-        .optional()
-        .ok()
-        .flatten()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        let mut prefs: Self =
+            db.0.query_row("SELECT value FROM preferences WHERE key='ui'", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()
+            .ok()
+            .flatten()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        if prefs.endpoint.trim().is_empty() {
+            prefs.endpoint = default_report_url();
+        }
+        prefs
     }
     pub fn save(&self, db: &Store) -> Result<(), String> {
         let json = serde_json::to_string(self).map_err(|e| e.to_string())?;
@@ -46,6 +57,20 @@ impl Preferences {
             .map_err(|e| e.to_string())?;
         Ok(())
     }
+}
+
+#[test]
+fn saved_report_url_uses_default_only_when_empty() {
+    let store = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let mut prefs = Preferences {
+        endpoint: String::new(),
+        ..Default::default()
+    };
+    prefs.save(&store).unwrap();
+    assert_eq!(Preferences::load(&store).endpoint, default_report_url());
+    prefs.endpoint = "https://reports.custom.workers.dev".into();
+    prefs.save(&store).unwrap();
+    assert_eq!(Preferences::load(&store).endpoint, prefs.endpoint);
 }
 
 #[derive(Default)]

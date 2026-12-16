@@ -1,5 +1,7 @@
 # GitHub 계정 없이 이슈 접수하기
 
+공식 빌드에는 `https://keyfolio-reports.n-leuconoe.workers.dev`가 설정되어 있습니다. 사용자는 **설정 → 이슈 리포트 → 비회원 신고 미리보기**에서 내용을 확인한 뒤 공개에 동의하면 바로 접수할 수 있습니다. 다음 설정은 운영자용입니다.
+
 운영자가 Cloudflare Worker를 한 번 배포하면 사용자는 Keyfolio에서 GitHub 로그인 없이 문제를 신고할 수 있습니다. 신고는 운영자 토큰의 소유자 이름으로 [Leuconoe/keyfolio의 공개 이슈](https://github.com/Leuconoe/keyfolio/issues)에 올라갑니다. **제목과 본문은 누구나 읽을 수 있습니다.** Worker는 요청 횟수를 제한하기 위해 접속 IP를 사용합니다.
 
 ## 1. 운영자 토큰 준비
@@ -36,7 +38,7 @@ $worker = "https://keyfolio-reports.example.workers.dev"
 Invoke-RestMethod -Uri "$worker/health" -Method Get
 ```
 
-`configured = True`는 Secret이 존재한다는 뜻입니다. 토큰의 유효성이나 GitHub 쓰기 권한까지 검사하지는 않습니다. 실제 신고를 제출하면 공개 이슈가 생성됩니다.
+`configured = True`는 Secret이 fine-grained 토큰 형태라는 뜻입니다. 토큰의 유효성이나 GitHub 쓰기 권한까지 검사하지는 않습니다. 실제 신고를 제출하면 공개 이슈가 생성됩니다.
 
 ## 4. 앱 연결과 배포
 
@@ -58,7 +60,8 @@ cargo build --locked --release
 | --- | --- |
 | `400` / `413` | 제목은 한 줄 100자, 본문은 3,000자 이내로 작성하세요. 전체 요청은 16 KiB 이내여야 합니다. 일부 인증 정보 형식은 차단됩니다. |
 | `429` | 잠시 기다린 후 다시 시도하세요. 기본값은 60초당 IP별 2건, 처리 지점별 전체 10건입니다. |
-| `502` | 중복 신고를 피하려면 먼저 공개 이슈 목록을 확인하세요. 운영자는 토큰 만료일, 저장소 선택, Issues 권한 및 활성화 여부를 점검하세요. |
-| `503` | 해당 Worker에 `GITHUB_TOKEN`이 등록되어 있는지 확인하세요. |
+| `422` | 중복 신고 여부와 내용을 확인하세요. |
+| `502` | GitHub 연결이나 응답을 확인하지 못했습니다. 중복 신고를 피하려면 먼저 공개 이슈 목록을 확인하세요. |
+| `503` | 운영자는 `GITHUB_TOKEN`의 등록 여부와 형식, 만료일, 저장소 선택, Issues 권한 및 활성화 여부를 점검하세요. |
 
 [요청 제한](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)은 Cloudflare 처리 지점마다 별도로 적용되며 일시적으로 초과할 수 있습니다. [설정 파일](../worker/wrangler.jsonc)의 두 `namespace_id`가 같은 계정의 다른 제한과 겹치면 배포 전 고유 번호로 바꾸세요. 공개 주소에는 앱 외부에서도 요청할 수 있습니다. 스팸이 지속되면 접수용 토큰을 폐기해 중단하고 추가 검증을 적용하세요.

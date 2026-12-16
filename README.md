@@ -1,10 +1,16 @@
 # Keyfolio
 
+[소개 페이지](https://leuconoe.github.io/keyfolio/) · [Windows 자동 빌드](https://github.com/Leuconoe/keyfolio/actions/workflows/windows.yml) · [이슈 목록](https://github.com/Leuconoe/keyfolio/issues)
+
 어떤 키보드에 어떤 스위치를 몇 개 꽂았는지, 서랍에 몇 개가 남았는지 한눈에 확인하는 개인용 키보드 컬렉션 앱입니다. 키보드와 스위치, 키캡 세트, 아티산, 액세서리를 사진과 함께 내 PC에 보관합니다.
 
 ![Keyfolio 홈 화면. 소장품 등록과 컬렉션 보기 버튼 아래 다섯 가지 카테고리가 있습니다.](docs/home.png)
 
 ## 시작하기
+
+자동 빌드에서 성공한 실행을 열고 **Artifacts**의 Windows ZIP을 내려받습니다. 압축을 풀고 `keyfolio.exe`를 실행하세요. 공식 빌드는 이슈 접수용 Worker 주소가 설정되어 있습니다.
+
+### 소스에서 실행하기
 
 Windows에서 Rust와 Cargo를 설치한 뒤 `Cargo.toml`이 있는 폴더에서 실행합니다. MSVC 도구 체인을 사용하는 경우 Visual Studio Build Tools의 C++ 데스크톱 개발 구성 요소가 필요합니다.
 
@@ -65,7 +71,7 @@ cargo build --release --locked
 | --- | --- |
 | XLSX · Notion | [Excel 파일 저장과 Notion 연결](docs/notion.md). Notion에는 미리보기 후 수동으로 보냅니다. |
 | Google Drive | 데스크톱용 Drive의 개인 폴더를 선택합니다. [수동 백업·복원](docs/drive.md)과 [시작·종료 시 동기화](docs/autosync.md)를 지원합니다. |
-| 이슈 리포트 | [GitHub 이슈](https://github.com/Leuconoe/keyfolio/issues/new) 작성, 신고서 복사 또는 파일 저장을 지원합니다. 로그인 없는 접수는 운영자가 [Cloudflare Worker](docs/cloudflare.md)를 배포해야 합니다. |
+| 이슈 리포트 | GitHub 계정 없이 [Cloudflare Worker](docs/cloudflare.md)를 통해 공개 이슈를 만들 수 있습니다. [GitHub에서 작성](https://github.com/Leuconoe/keyfolio/issues/new), 신고서 복사와 파일 저장도 지원합니다. |
 
 로고 옆 **커피 한잔 사주기** 버튼으로 [마플샵 후원 페이지](https://marpple.shop/kr/gamza_chicken/membership/support)를 열 수 있습니다. 창 너비가 좁으면 커피잔 아이콘만 표시됩니다.
 
@@ -95,6 +101,8 @@ cargo clippy --locked --all-targets -- -D warnings
 ```
 
 [GitHub Pages 소개 페이지](docs/index.html)는 정적 웹사이트입니다. 앱은 Windows x64에서 테스트했습니다. 웹 앱으로 옮길 때는 egui의 WebRunner와 함께 저장소, 파일 처리, 클립보드 및 외부 요청을 브라우저용으로 분리해야 합니다.
+
+소개 페이지 파일을 `main`에 올리면 Pages에 자동 배포합니다. 앱 변경 시 Windows에서 검사와 테스트를 통과한 ZIP을 30일 동안 보관합니다. `Cargo.toml` 버전에 맞춘 `vX.Y.Z` 태그를 푸시하면 GitHub Releases에 ZIP과 SHA-256 체크섬을 게시합니다. Worker는 별도 배포하며 토큰은 Cloudflare Secret으로만 관리합니다.
 
 테스트는 로컬에서 실행하며 실제 외부 서비스에 데이터를 보내지 않습니다.
 

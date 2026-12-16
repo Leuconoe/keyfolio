@@ -251,9 +251,16 @@ impl Editor {
                 }
             }
         }
-        ui.label(
-            RichText::new("KeyLab DB 영문 제품 페이지에서 Ctrl+A → Ctrl+C로 본문을 복사하세요.")
-                .color(MUTED),
+        ui.horizontal_wrapped(|ui| {
+            let url = "https://www.keylabdb.com/en/switches";
+            if ui.button("KeyLab DB 열기 ↗").on_hover_text(url).clicked() {
+                ui.ctx().open_url(OpenUrl::new_tab(url));
+            }
+            ui.label("스위치를 고른 뒤 상세 페이지 본문을 Ctrl+A → Ctrl+C로 복사하세요.");
+        });
+        ui.colored_label(
+            MUTED,
+            "여기서 Ctrl+V를 누르면 이름, 제조사, 압력 등 빈칸이 자동으로 채워집니다.",
         );
         if self.pending.is_none() {
             let mut content=ui.input_mut(|i|{
