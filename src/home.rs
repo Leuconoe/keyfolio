@@ -244,9 +244,8 @@ pub fn header(ui: &mut Ui, page: Page) -> Option<Action> {
         );
     }
     if response.clicked() {
-        ui.ctx().open_url(OpenUrl::new_tab(
-            "https://marpple.shop/kr/pure_snow",
-        ));
+        ui.ctx()
+            .open_url(OpenUrl::new_tab("https://marpple.shop/kr/pure_snow"));
     }
     for (offset, title, dest) in [
         (-110., tr("홈"), Page::Home),
