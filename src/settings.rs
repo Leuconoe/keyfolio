@@ -4,14 +4,6 @@ use eframe::egui::*;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
-fn default_report_url() -> String {
-    option_env!("KEYFOLIO_REPORT_URL")
-        .map(str::trim)
-        .filter(|url| !url.is_empty())
-        .unwrap_or("https://keyfolio-reports.n-leuconoe.workers.dev")
-        .to_owned()
-}
-
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Preferences {
@@ -24,7 +16,6 @@ pub struct Preferences {
     pub snapshot: gallery::Options,
     pub signature: gallery::Signature,
     pub tutorial_seen: bool,
-    endpoint: String,
     pub folder: String,
     pub sync_enabled: bool,
 }
@@ -41,26 +32,20 @@ impl Default for Preferences {
             signature: Default::default(),
             tutorial_seen: false,
             sync_enabled: false,
-            endpoint: default_report_url(),
             folder: String::new(),
         }
     }
 }
 impl Preferences {
     pub fn load(db: &Store) -> Self {
-        let mut prefs: Self =
-            db.0.query_row("SELECT value FROM preferences WHERE key='ui'", [], |r| {
-                r.get::<_, String>(0)
-            })
-            .optional()
-            .ok()
-            .flatten()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
-        if prefs.endpoint.trim().is_empty() {
-            prefs.endpoint = default_report_url();
-        }
-        prefs
+        db.0.query_row("SELECT value FROM preferences WHERE key='ui'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
     }
     pub fn save(&self, db: &Store) -> Result<(), String> {
         let json = serde_json::to_string(self).map_err(|e| e.to_string())?;
@@ -71,17 +56,23 @@ impl Preferences {
 }
 
 #[test]
-fn saved_report_url_uses_default_only_when_empty() {
+fn legacy_report_endpoint_is_not_reused_or_saved() {
     let store = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
-    let mut prefs = Preferences {
-        endpoint: String::new(),
-        ..Default::default()
-    };
-    prefs.save(&store).unwrap();
-    assert_eq!(Preferences::load(&store).endpoint, default_report_url());
-    prefs.endpoint = "https://reports.custom.workers.dev".into();
-    prefs.save(&store).unwrap();
-    assert_eq!(Preferences::load(&store).endpoint, prefs.endpoint);
+    store
+        .0
+        .execute(
+            "INSERT OR REPLACE INTO preferences VALUES ('ui',?)",
+            [r#"{"currency":"USD","endpoint":"https://reports.custom.workers.dev"}"#],
+        )
+        .unwrap();
+    let prefs = Preferences::load(&store);
+    assert_eq!(prefs.currency, "USD");
+    assert!(
+        serde_json::to_value(prefs)
+            .unwrap()
+            .get("endpoint")
+            .is_none()
+    );
 }
 
 #[derive(Default)]
@@ -179,7 +170,6 @@ impl Settings {
                             restored_pref.tutorial_seen=pref.tutorial_seen;
                             restored_pref.signature=pref.signature.clone();
                             restored_pref.folder=pref.folder.clone();
-                            restored_pref.endpoint=pref.endpoint.clone();
                             restored_pref.sync_enabled=false;
                             *pref=restored_pref;
                             self.status=match pref.save(store){Ok(())=>"복원 후 자동 동기화가 꺼졌습니다.".into(),Err(e)=>e};
@@ -198,7 +188,7 @@ impl Settings {
                         });
                         ui.label(tr(&self.status));
                     }
-                    _=>self.report.show(ui,&mut pref.endpoint),
+                    _=>self.report.show(ui),
                 }
             });
         });
