@@ -18,6 +18,7 @@ mod share_format;
 mod sheet_import;
 mod sheet_photos;
 mod sheet_plan;
+mod snapshot;
 mod store;
 mod switch_import;
 #[cfg(test)]

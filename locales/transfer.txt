@@ -1,3 +1,6 @@
+PNG에 선택한 사양을 EXIF로 저장합니다. 이미지 복사 시 EXIF는 제외됩니다.|Saved PNG files include selected specs in EXIF. Clipboard copies omit EXIF.|保存的 PNG 会在 EXIF 中包含所选规格。复制图像时不包含 EXIF。|儲存的 PNG 會在 EXIF 中包含所選規格。複製圖片時不包含 EXIF。|O PNG salvo inclui as especificações selecionadas no EXIF. A cópia para a área de transferência exclui o EXIF.
+Base64 텍스트 또는 Keyfolio 스냅샷 원본 PNG를 선택하세요.|Open a Base64 text file or an original Keyfolio PNG snapshot.|请选择 Base64 文本或 Keyfolio 快照原始 PNG。|請選擇 Base64 文字或 Keyfolio 快照原始 PNG。|Escolha um texto Base64 ou uma captura PNG original do Keyfolio.
+Keyfolio 스냅샷 정보를 읽을 수 없습니다. EXIF가 유지된 원본 PNG를 선택하세요.|Cannot read the Keyfolio snapshot. Choose the original PNG with EXIF intact.|无法读取 Keyfolio 快照。请选择保留 EXIF 的原始 PNG。|無法讀取 Keyfolio 快照。請選擇保留 EXIF 的原始 PNG。|Não foi possível ler a captura do Keyfolio. Escolha o PNG original com EXIF intacto.
 컬렉션 공유|Share collection|分享收藏|分享收藏|Compartilhar coleção
 품목, 기본 사양, 장착 관계와 대표 사진 한 장만 공유합니다. Base64는 암호화되지 않습니다.|Only items, standard specs, installed parts and one cover photo per item are shared. Base64 is not encrypted.|仅分享物品、基本规格、安装关系和每件物品的一张主图。Base64 未加密。|僅分享物品、基本規格、安裝關係及每件物品的一張主圖。Base64 未加密。|Inclui apenas itens, especificações básicas, peças instaladas e uma foto por item. Base64 não é criptografado.
 Base64 복사|Copy Base64|复制 Base64|複製 Base64|Copiar Base64

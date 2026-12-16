@@ -1778,6 +1778,7 @@ dependencies = [
  "egui_extras",
  "image",
  "jiff",
+ "png",
  "quick-xml 0.42.0",
  "reqwest",
  "rfd",

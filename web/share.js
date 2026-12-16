@@ -12,9 +12,9 @@ export function share({dialog,modal,db,items,specs,refresh,notify}) {
       <button id="save-share" disabled>파일 저장</button>
     </div>
     <h3>공유 컬렉션 보기</h3>
-    <p>코드를 붙여넣거나 파일을 열면 저장하지 않고 볼 수 있습니다.</p>
+    <p>코드를 붙여넣거나 Base64 파일 또는 Keyfolio 스냅샷 원본 PNG를 열면 저장 없이 볼 수 있습니다.</p>
     <textarea id="share-code" aria-label="공유 코드" rows="2" spellcheck="false" placeholder="Base64 코드 붙여넣기"></textarea>
-    <input id="share-file" type="file" accept=".txt,.b64" aria-label="공유 파일 열기">
+    <input id="share-file" type="file" accept=".txt,.b64,.png" aria-label="공유 파일 열기">
     <button id="view-share" hidden>미리보기</button>
     <p role="status" id="share-status"></p>
     <label class="check" hidden><input id="share-duplicates" type="checkbox">중복 후보와 연결된 품목도 새로 추가</label>
@@ -125,7 +125,10 @@ export function share({dialog,modal,db,items,specs,refresh,notify}) {
     area.value=''
     $('#view-share').hidden=true
     if (file.size>max) {error.textContent='공유 코드가 32 MiB를 초과합니다.';return}
-    try {const text=await file.text(); if (dialog.open && area.isConnected && e.target.files[0]===file) read(text)}
+    try {
+      const payload = /\.png$/i.test(file.name) ? {png:new Uint8Array(await file.arrayBuffer())} : {text:await file.text()}
+      if (dialog.open && area.isConnected && e.target.files[0]===file) run(payload)
+    }
     catch {error.textContent='파일을 열 수 없습니다.'}
   }
   $('#view-share').onclick = () => read(area.value)
