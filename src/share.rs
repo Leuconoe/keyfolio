@@ -322,6 +322,7 @@ mod tests {
         sw.location = "PRIVATE".into();
         sw.seller = "PRIVATE".into();
         sw.price = Some(12345678);
+        sw.disposal_currency = "USD".into();
         sw.purchase_date = "2025-08-01".into();
         sw.currency = "CNY".into();
         sw.extra.push(("PRIVATE".into(), "비고".into()));
@@ -337,10 +338,16 @@ mod tests {
         board.mounted.insert(sid, 67);
         board.cap_links.insert(cid);
         source.save(&board, None).unwrap();
+        let mut private_sale = Item::new(Category::Artisan);
+        private_sale.name = "키캡".into();
+        private_sale.disposal_price = Some(78901234);
+        private_sale.disposal_currency = "USD".into();
+        source.save(&private_sale, None).unwrap();
         let text = export(&source.load().unwrap(), &source).unwrap();
         let raw = String::from_utf8(STANDARD.decode(&text).unwrap()).unwrap();
         for key in [
             "PRIVATE",
+            "disposal",
             "location",
             "notes",
             "price",
@@ -359,8 +366,9 @@ mod tests {
         dest.save(&existing, None).unwrap();
         let plan = open(&format!("\n{text}\r\n"), &dest.load().unwrap()).unwrap();
         assert_eq!(dest.load().unwrap().len(), 1);
-        assert_eq!(dest.import_sheet(&plan, false).unwrap(), 3);
+        assert_eq!(dest.import_sheet(&plan, false).unwrap(), 4);
         let items = dest.load().unwrap();
+        assert!(items.iter().all(|i| !i.disposed()));
         let sw = items
             .iter()
             .find(|i| i.category == Category::Switch)

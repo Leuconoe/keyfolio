@@ -74,6 +74,13 @@ pub struct Item {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub purchase_date: String,
     pub price: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disposal_price: Option<i64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub disposal_currency: String,
+    // 키보드 처분을 취소할 때 복구할 품목 ID와 수량. 현재 장착 목록과 분리한다.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub disposal_parts: Vec<(i64, i64)>,
     pub currency: String,
     #[serde(skip)]
     pub mounted: std::collections::BTreeMap<i64, i64>,
@@ -256,11 +263,31 @@ impl Item {
         }
     }
 
+    pub fn disposed(&self) -> bool {
+        self.disposal_price.is_some()
+    }
+
+    pub fn disposal_code(&self) -> &str {
+        if self.disposal_currency.is_empty() {
+            &self.currency
+        } else {
+            &self.disposal_currency
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() {
             return Err("품목명을 입력해 주세요.".into());
         }
-        if !(1..=999999).contains(&self.quantity) {
+        let min = if matches!(
+            self.category,
+            Category::Switch | Category::Accessory | Category::Keycaps
+        ) {
+            0
+        } else {
+            1
+        };
+        if !(min..=999999).contains(&self.quantity) {
             return Err("보유 수량을 확인해 주세요.".into());
         }
         if self.category == Category::Keyboard && self.quantity != 1 {
@@ -288,6 +315,15 @@ impl Item {
         }
         if self.price.is_some_and(|v| v < 0) {
             return Err("구매 금액은 0원 이상이어야 합니다.".into());
+        }
+        if self.disposal_price.is_some_and(|v| v < 0) {
+            return Err("처분 금액은 0원 이상이어야 합니다.".into());
+        }
+        if self.disposed()
+            && (self.disposal_code().len() != 3
+                || !self.disposal_code().bytes().all(|c| c.is_ascii_uppercase()))
+        {
+            return Err("통화 코드는 USD처럼 영문 세 글자로 입력해 주세요.".into());
         }
         if self.currency.len() != 3 || !self.currency.bytes().all(|c| c.is_ascii_uppercase()) {
             return Err("통화 코드는 USD처럼 영문 세 글자로 입력해 주세요.".into());

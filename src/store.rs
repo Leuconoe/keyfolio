@@ -149,7 +149,7 @@ impl Store {
 
     pub fn save(&mut self, item: &Item, photo: Option<&[u8]>) -> Result<i64> {
         let tx = self.0.transaction()?;
-        let id = Self::save_item(&tx, item, photo)?;
+        let id = Self::save_with_disposal(&tx, item, photo)?;
         tx.commit()?;
         Ok(id)
     }
@@ -183,9 +183,81 @@ impl Store {
         let mut linked = board.clone();
         linked.switch_name.clear();
         linked.mounted.insert(sid, switch.count);
-        let id = Self::save_item(&tx, &linked, photo)?;
+        let id = Self::save_with_disposal(&tx, &linked, photo)?;
         tx.commit()?;
         Ok(id)
+    }
+
+    fn save_with_disposal(
+        tx: &rusqlite::Transaction<'_>,
+        draft: &Item,
+        photo: Option<&[u8]>,
+    ) -> Result<i64> {
+        let previous = draft.id.map(|id| read_info(tx, id)).transpose()?;
+        let was_disposed = previous.as_ref().is_some_and(Item::disposed);
+        if !was_disposed && !draft.disposed() {
+            return Self::save_item(tx, draft, photo);
+        }
+        let mut item = draft.clone();
+        item.disposal_parts = previous.map(|old| old.disposal_parts).unwrap_or_default();
+        if item.category != Category::Keyboard {
+            if item.disposed() && (!item.mounted.is_empty() || !item.cap_links.is_empty()) {
+                return Err("장착 중인 부품은 먼저 키보드에서 분리해 주세요.".into());
+            }
+            return Self::save_item(tx, &item, photo);
+        }
+        if was_disposed && (!item.mounted.is_empty() || !item.cap_links.is_empty()) {
+            return Err("처분을 취소한 뒤 장착할 수 있습니다.".into());
+        }
+        if !was_disposed {
+            // 장착 수량과 재고를 먼저 검증하고 처분 직전 빌드를 이력에 남긴다.
+            let amount = item.disposal_price.take();
+            let id = Self::save_item(tx, &item, photo)?;
+            item.id = Some(id);
+            item.disposal_price = amount;
+            item.disposal_parts = std::mem::take(&mut item.mounted)
+                .into_iter()
+                .chain(
+                    std::mem::take(&mut item.cap_links)
+                        .into_iter()
+                        .map(|key| (key, 1)),
+                )
+                .collect();
+        }
+        if was_disposed != item.disposed() {
+            for &(id, n) in &item.disposal_parts {
+                let mut part = read_info(tx, id)?;
+                if part.disposed() || !(1..=999999).contains(&n) {
+                    return Err("처분된 부품의 상태를 먼저 확인해 주세요.".into());
+                }
+                match part.category {
+                    Category::Keycaps if n == 1 => {
+                        if was_disposed {
+                            item.cap_links.insert(id);
+                        }
+                    }
+                    Category::Switch | Category::Accessory => {
+                        if was_disposed {
+                            item.mounted.insert(id, n);
+                        }
+                    }
+                    _ => return Err("장착 대상을 확인해 주세요.".into()),
+                }
+                part.quantity = part
+                    .quantity
+                    .checked_add(if was_disposed { n } else { -n })
+                    .ok_or("보유 수량을 확인해 주세요.")?;
+                part.validate()?;
+                tx.execute(
+                    "UPDATE items SET info=? WHERE id=?",
+                    params![serde_json::to_string(&part)?, id],
+                )?;
+            }
+            if was_disposed {
+                item.disposal_parts.clear();
+            }
+        }
+        Self::save_item(tx, &item, photo)
     }
 
     pub(crate) fn save_item(
@@ -194,6 +266,9 @@ impl Store {
         photo: Option<&[u8]>,
     ) -> Result<i64> {
         item.validate()?;
+        if item.disposed() && (!item.mounted.is_empty() || !item.cap_links.is_empty()) {
+            return Err("장착 중인 부품은 먼저 키보드에서 분리해 주세요.".into());
+        }
         // 부품을 다른 키보드로 옮기면 기존 키보드와 새 키보드 양쪽이 바뀐다.
         // 기록 기능 도입 전의 구성도 잃지 않도록 변경 전에 한 번 보존한다.
         let mut boards = affected_boards(tx, item)?;
@@ -233,8 +308,11 @@ impl Store {
                 (other, id)
             };
             let part = read_info(tx, s)?;
+            let board = read_info(tx, b)?;
             if !matches!(part.category, Category::Switch | Category::Accessory)
-                || read_info(tx, b)?.category != Category::Keyboard
+                || board.category != Category::Keyboard
+                || board.disposed()
+                || part.disposed()
             {
                 return Err("장착 대상을 확인해 주세요.".into());
             }
@@ -269,7 +347,7 @@ impl Store {
                     [caps],
                     |r| r.get(0),
                 )?;
-                if set.category != Category::Keycaps || used >= set.quantity {
+                if set.category != Category::Keycaps || set.disposed() || used >= set.quantity {
                     return Err("장착 가능한 키캡 세트가 없습니다.".into());
                 }
                 tx.execute("INSERT INTO keycap_links VALUES (?,?)", [id, caps])?;
@@ -280,7 +358,7 @@ impl Store {
                 [id],
                 |r| r.get(0),
             )?;
-            if item.quantity < used {
+            if item.quantity < used || (item.disposed() && used > 0) {
                 return Err("장착 중인 키캡 세트 수보다 적게 저장할 수 없습니다.".into());
             }
         }
@@ -291,6 +369,13 @@ impl Store {
     }
 
     pub fn delete(&self, id: i64) -> Result<()> {
+        if self
+            .load()?
+            .iter()
+            .any(|i| i.disposal_parts.iter().any(|&(part, _)| part == id))
+        {
+            return Err("처분 취소에 필요한 부품은 삭제할 수 없습니다.".into());
+        }
         if self.0.execute(
             "DELETE FROM items WHERE id=?1 AND NOT EXISTS
             (SELECT 1 FROM mounts WHERE board=?1 OR switches=?1) AND NOT EXISTS

@@ -119,6 +119,9 @@ pub fn primary(text: &str) -> Button<'_> {
 pub struct Editor {
     pub item: Item,
     price: String,
+    disposal_price: String,
+    disposal_currency: String,
+    disposal_manual: bool,
     photo: Option<Vec<u8>>,
     preview: Option<TextureHandle>,
     confirm: bool,
@@ -370,6 +373,12 @@ impl Editor {
             .transpose()?;
         let price = item.price.map(|n| money(n.into())).unwrap_or_default();
         Ok(Self {
+            disposal_price: item
+                .disposal_price
+                .map(|n| money(n.into()))
+                .unwrap_or_default(),
+            disposal_currency: item.disposal_code().into(),
+            disposal_manual: !CURRENCIES.contains(&item.disposal_code()),
             bundled: false,
             prebuilt: Default::default(),
             link_caps: !item.cap_links.is_empty(),
@@ -655,7 +664,10 @@ impl Editor {
                 );
             }
         });
-        let mut others: Vec<_> = items.iter().filter(|x| x.category == target).collect();
+        let mut others: Vec<_> = items
+            .iter()
+            .filter(|x| x.category == target && !x.disposed() && x.quantity > 0)
+            .collect();
         if others.is_empty() {
             ui.label(
                 tr("{category} 등록 후 장착 수량을 입력할 수 있습니다.")
@@ -894,12 +906,30 @@ impl Editor {
         ui.horizontal(|ui| {
             if cat != Category::Keyboard {
                 ui.label(tr("보유 수량"));
-                home::input(ui, DragValue::new(&mut i.quantity).range(1..=999999));
+                let min = if matches!(
+                    cat,
+                    Category::Switch | Category::Accessory | Category::Keycaps
+                ) {
+                    0
+                } else {
+                    1
+                };
+                home::input(ui, DragValue::new(&mut i.quantity).range(min..=999999));
             }
             ui.label(tr("총 구매가"));
             price_input(ui, &mut self.price);
         });
         currencies(ui, &mut i.currency, &mut self.currency_manual);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("처분 금액"));
+            price_input(ui, &mut self.disposal_price);
+            ui.colored_label(MUTED, tr("금액을 입력하면 처분중으로 표시됩니다."));
+        });
+        if !self.disposal_price.trim().is_empty() {
+            ui.push_id("disposal-currency", |ui| {
+                currencies(ui, &mut self.disposal_currency, &mut self.disposal_manual)
+            });
+        }
         ui.horizontal(|ui| {
             let mut enabled = !i.purchase_date.is_empty();
             ui.checkbox(&mut enabled, tr("구매일자"));
@@ -920,7 +950,9 @@ impl Editor {
                 ui.colored_label(MUTED, tr("미입력"));
             }
         });
-        if cat == Category::Keyboard {
+        if i.disposed() {
+            ui.label(tr("처분을 취소한 뒤 장착할 수 있습니다."));
+        } else if cat == Category::Keyboard {
             ui.separator();
             ui.horizontal(|ui| {
                 ui.checkbox(&mut self.link_caps, tr("키캡 연결"));
@@ -936,10 +968,12 @@ impl Editor {
                         .show_ui(ui, |ui| {
                             let q = filter_box(ui);
                             let mut found = false;
-                            for caps in items
-                                .iter()
-                                .filter(|k| k.category == Category::Keycaps && k.matches(&q))
-                            {
+                            for caps in items.iter().filter(|k| {
+                                k.category == Category::Keycaps
+                                    && !k.disposed()
+                                    && k.quantity > 0
+                                    && k.matches(&q)
+                            }) {
                                 found = true;
                                 let id = caps.id.unwrap();
                                 if ui
@@ -1088,6 +1122,12 @@ impl Editor {
 
     fn draft(&self, items: &[Item]) -> Result<Item, String> {
         let mut draft = self.item.clone();
+        draft.disposal_price = parse_price(&self.disposal_price)?;
+        draft.disposal_currency = if draft.disposed() {
+            self.disposal_currency.to_ascii_uppercase()
+        } else {
+            String::new()
+        };
         draft.normalize_switch_pressures();
         if draft.category == Category::Keyboard {
             if !self.link_caps {
@@ -1105,7 +1145,75 @@ impl Editor {
                 return Err("연결할 스위치 수량을 입력하거나 스위치 연결을 해제해 주세요.".into());
             }
         }
+        draft.validate()?;
         Ok(draft)
+    }
+
+    fn confirm_disposal(&self, draft: &Item, items: &[Item]) -> Result<bool, String> {
+        if self.item.disposed() == draft.disposed() {
+            return Ok(true);
+        }
+        if draft.category != Category::Keyboard
+            && (!draft.mounted.is_empty() || !draft.cap_links.is_empty())
+        {
+            return Err("장착 중인 부품은 먼저 키보드에서 분리해 주세요.".into());
+        }
+        let mut lines = vec![draft.name.clone()];
+        let changes = if let Some(amount) = draft.disposal_price {
+            lines.push(format!(
+                "{} · {} {}",
+                tr("처분중"),
+                draft.disposal_code(),
+                money(amount.into())
+            ));
+            if self.bundled && self.link_switches {
+                lines.push(format!(
+                    "{}  {} → 0",
+                    self.prebuilt.name, self.prebuilt.count
+                ));
+            }
+            draft
+                .mounted
+                .iter()
+                .map(|(&id, &n)| (id, -n))
+                .chain(draft.cap_links.iter().map(|&id| (id, -1)))
+                .collect::<Vec<_>>()
+        } else {
+            lines.push(tr("보유중").into());
+            self.item.disposal_parts.clone()
+        };
+        if !changes.is_empty() || (self.bundled && self.link_switches) {
+            lines.push(
+                tr(if draft.disposed() {
+                    "장착 연결을 해제하고 아래 수량으로 재고를 변경합니다."
+                } else {
+                    "처분 전 재고와 장착 연결을 복구합니다."
+                })
+                .into(),
+            );
+        }
+        for (id, n) in changes {
+            let part = items
+                .iter()
+                .find(|x| x.id == Some(id))
+                .ok_or("장착 대상을 확인해 주세요.")?;
+            let after = part
+                .quantity
+                .checked_add(n)
+                .filter(|n| (0..=999999).contains(n))
+                .ok_or("보유 수량을 확인해 주세요.")?;
+            lines.push(format!(
+                "{} (#{id})  {} → {after}",
+                part.name, part.quantity
+            ));
+        }
+        Ok(rfd::MessageDialog::new()
+            .set_title(tr("처분 상태 변경"))
+            .set_description(lines.join("\n"))
+            .set_level(rfd::MessageLevel::Warning)
+            .set_buttons(rfd::MessageButtons::OkCancel)
+            .show()
+            == rfd::MessageDialogResult::Ok)
     }
 
     fn view(&mut self, ctx: &Context, items: &[Item]) -> Option<Outcome> {
@@ -1217,6 +1325,17 @@ impl Editor {
                             rows.push((
                                 tr("총 구매가"),
                                 format!("{} {}", item.currency, money(price.into())),
+                            ));
+                        }
+                        if let Some(amount) = item.disposal_price {
+                            rows.push((
+                                tr("처분 금액"),
+                                format!(
+                                    "{} {} · {}",
+                                    item.disposal_code(),
+                                    money(amount.into()),
+                                    tr("처분중")
+                                ),
                             ));
                         }
                         rows.extend(item.extra.iter().map(|(k, v)| (k.as_str(), v.clone())));
@@ -1354,6 +1473,9 @@ impl Editor {
                             let saved = parse_price(&self.price).and_then(|price| {
                                 self.item.price = price;
                                 let draft = self.draft(items)?;
+                                if !self.confirm_disposal(&draft, items)? {
+                                    return Ok(None);
+                                }
                                 if self.bundled
                                     && self.link_switches
                                     && draft.category == Category::Keyboard
@@ -1366,10 +1488,12 @@ impl Editor {
                                 } else {
                                     store.save(&draft, self.photo.as_deref())
                                 }
+                                .map(Some)
                                 .map_err(|e| e.to_string())
                             });
                             match saved {
-                                Ok(_) => result = Some(Outcome::Saved),
+                                Ok(Some(_)) => result = Some(Outcome::Saved),
+                                Ok(None) => self.error.clear(),
                                 Err(e) => self.error = e,
                             }
                         }

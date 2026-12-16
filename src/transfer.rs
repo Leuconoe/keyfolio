@@ -65,6 +65,8 @@ fn export(path: &Path, items: &[Item], store: &Store) -> Result<(), Box<dyn std:
             ("메모", 55),
             ("구매일자", 16),
             ("대표 사진", 20),
+            ("처분 금액", 22),
+            ("처분 통화", 12),
         ],
     )?;
     let date_format = Format::new().set_num_format("yyyy-mm-dd");
@@ -100,9 +102,13 @@ fn export(path: &Path, items: &[Item], store: &Store) -> Result<(), Box<dyn std:
                 .write_number(row, 7, free as f64)?;
         }
         ws.write_string(row, 8, &i.currency)?;
-        if let Some(n) = i.price {
+        if i.disposed() {
+            ws.write_string(row, 16, i.disposal_code())?;
+        }
+        for (column, value) in [(9, i.price), (15, i.disposal_price)] {
+            let Some(n) = value else { continue };
             if n > 999_999_999_999_999 {
-                ws.write_string(row, 9, money(n.into()))?;
+                ws.write_string(row, column, money(n.into()))?;
             } else {
                 let places = money(n.into())
                     .split_once('.')
@@ -110,7 +116,7 @@ fn export(path: &Path, items: &[Item], store: &Store) -> Result<(), Box<dyn std:
                 let fmt = ["#,##0", "#,##0.0", "#,##0.00", "#,##0.000", "#,##0.0000"][places];
                 ws.write_number_with_format(
                     row,
-                    9,
+                    column,
                     n as f64 / 10000.,
                     &Format::new().set_num_format(fmt),
                 )?;
@@ -127,7 +133,7 @@ fn export(path: &Path, items: &[Item], store: &Store) -> Result<(), Box<dyn std:
             }
         }
     }
-    ws.autofilter(0, 0, (items.len() as u32).max(1), 14)?;
+    ws.autofilter(0, 0, (items.len() as u32).max(1), 16)?;
     let details = sheet(
         &mut book,
         "상세 사양",
@@ -798,11 +804,20 @@ mod tests {
         let mut i = Item::new(Category::Keyboard);
         i.name = "=1+2".into();
         i.price = Some(125000);
+        i.disposal_price = Some(12345678);
+        i.disposal_currency = "USD".into();
         i.purchase_date = "2024-02-29".into();
         db.save(&i, None).unwrap();
         let file = std::env::temp_dir().join(format!("keyfolio-test-{}.xlsx", std::process::id()));
         export(&file, &db.load().unwrap(), &db).unwrap();
-        assert!(std::fs::read(&file).unwrap().starts_with(b"PK"));
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(bytes.starts_with(b"PK"));
+        let plan = crate::sheet_plan::read(&bytes, &[]).unwrap();
+        assert!(plan.errors.is_empty(), "{:?}", plan.errors);
+        let saved = &plan.rows[0].row.item;
+        assert_eq!(saved.price, i.price);
+        assert_eq!(saved.disposal_price, i.disposal_price);
+        assert_eq!(saved.disposal_code(), "USD");
         std::fs::remove_file(file).unwrap();
     }
 }

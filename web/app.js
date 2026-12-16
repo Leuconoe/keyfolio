@@ -8,6 +8,7 @@ const $ = selector => document.querySelector(selector)
 const dialog = $('dialog')
 const search = $('#search')
 const specFilter = $('#spec-filter')
+const disposal = $('#disposal')
 const group = $('#group')
 const view = $('#view')
 const byId = new Map()
@@ -85,7 +86,7 @@ function route() {
   if (!db) return
   const [dest,key] = location.hash.slice(1).split('/')
   const next = ['list','purchases'].includes(dest) ? dest : 'home'
-  if (next !== page) search.value = ''
+  if (next !== page) search.value = disposal.value = ''
   group.value = specFilter.value = ''
   page = next
   category = page === 'list' && Object.hasOwn(categories, key) ? key : ''
@@ -124,7 +125,8 @@ function render() {
   const terms = search.value.toLowerCase().trim().split(/\s+/)
   const purchasing = page === 'purchases'
   const found = items.filter(item => {
-    if ((category && item.category !== category) || (purchasing && item.price == null && !item.purchase_date) ||
+    if ((category && item.category !== category) || (purchasing && item.price == null && item.disposal_price == null && !item.purchase_date) ||
+        (disposal.value && (disposal.value === 'selling') !== (item.disposal_price != null)) ||
         (group.value && item.subgroup !== group.value) ||
         (specFilter.value && filterSpec(item) !== specFilter.value)) return false
     if (!terms[0]) return true
@@ -136,9 +138,10 @@ function render() {
   if (purchasing) found.sort((a,b) => b.purchase_date.localeCompare(a.purchase_date))
   if (purchasing && !hidePurchaseTotals) {
     const totals = new Map()
-    for (const {currency,price} of found) {
-      if (price != null) totals.set(currency, (totals.get(currency) ?? 0n) + BigInt(price))
+    for (const {currency,price,disposal_price} of found) {
+      if (price != null) totals.set(currency, (totals.get(currency) ?? 0n) + (disposal_price==null ? BigInt(price) : 0n))
     }
+    if (totals.size) summary += '  ·  보유 품목 구매가 합계'
     for (const [code,total] of totals) summary += '  ·  ' + money(total) + ' ' + code
   } else if (['Switch','Accessory','Keycaps'].includes(category)) {
     const total = found.reduce((n,i) => n+i.quantity,0)
@@ -151,9 +154,9 @@ function render() {
   clearPhotos()
   root.className = view.value
   if (!found.length) {
-    const filtered = search.value || group.value || specFilter.value
+    const filtered = search.value || group.value || specFilter.value || disposal.value
     root.innerHTML = `<div class="empty"><h3>${filtered ? '검색 결과가 없습니다.' :
-      purchasing ? '구매일자나 구매가를 입력한 품목이 없습니다.' : '아직 등록한 품목이 없습니다.'}</h3>
+      purchasing ? '구매 또는 처분 내역이 없습니다.' : '아직 등록한 품목이 없습니다.'}</h3>
       ${filtered ? '<button id="reset">검색 초기화</button>' :
         '<button data-add>＋ 소장품 등록</button><button data-storage>DB 가져오기</button>'}</div>`
     return
@@ -162,8 +165,8 @@ function render() {
     const description = [item.spec,item.variant,...links(item).map(([part,n]) => name(part)+' × '+n)].filter(Boolean)
     return `<button class="entry${item.hasPhoto ? ' with-photo' : ''}" data-id="${item.id}">
       <span class="picture ${item.category}">${item.hasPhoto ? `<img alt="" data-photo="${item.id}">` : ''}</span>
-      <span class="identity"><small>${esc([item.subgroup || categories[item.category],item.purchase_date].filter(Boolean).join(' · '))}</small><strong>${esc(name(item))}</strong></span>
-      <span class="quantity">${inventory(item)}</span><span class="cost">${esc(price(item))}</span>
+      <span class="identity"><small>${esc([item.disposal_price != null && '처분중',item.subgroup || categories[item.category],item.purchase_date].filter(Boolean).join(' · '))}</small><strong>${esc(name(item))}</strong></span>
+      <span class="quantity">${inventory(item)}</span><span class="cost">${esc(price(item))}${item.disposal_price == null ? '' : '<br>처분 '+esc(money(item.disposal_price)+' '+item.disposal_currency)}</span>
       ${view.value === 'detail' ? `<span class="description">${esc(description.join(' · '))}</span>` : ''}
     </button>`
   }).join('')
@@ -184,6 +187,7 @@ function detail(id) {
   const history = item.category === 'Keyboard' ? db.history(id) : []
   const rows = [[item.category==='Artisan'?'제작자':'제조사',item.maker],['카테고리',categories[item.category]],['하위 분류',item.subgroup],
     ['보유 수량',inventory(item)],...specs(item),['구매 금액',price(item)],['구매처',item.seller],
+    ['처분 금액',item.disposal_price == null ? '' : money(item.disposal_price)+' '+item.disposal_currency+' · 처분중'],
     ['구매일자',item.purchase_date],['보관 위치',item.location],['메모',item.notes]]
   modal(item.name, `
     ${pictures.length ? `<div class="gallery">${pictures.map(bytes => `<img src="${photo(bytes,galleryUrls)}" alt="소장품 사진">`).join('')}</div>` : ''}
@@ -356,7 +360,7 @@ function storage() {
     try {
       await db.replace(new Uint8Array(await file.arrayBuffer()))
       dialog.close()
-      search.value = group.value = specFilter.value = ''
+      search.value = group.value = specFilter.value = disposal.value = ''
       refresh()
       notify(`${items.length}개 품목을 가져왔습니다.`)
     } catch (e) { error.textContent = e.message }
@@ -393,7 +397,7 @@ async function start() {
   route()
   $('#main').hidden = false
   $('#loading').hidden = true
-  specFilter.onchange = group.onchange = search.oninput = render
+  disposal.onchange = specFilter.onchange = group.onchange = search.oninput = render
   view.onchange = () => {
     try { localStorage.setItem('keyfolio-view',view.value) } catch {}
     render()
@@ -416,7 +420,7 @@ async function start() {
       dialog.close()
       detail(+button.dataset.id)
     }
-    if (button.id === 'reset') { search.value = group.value = specFilter.value = ''; render() }
+    if (button.id === 'reset') { search.value = group.value = specFilter.value = disposal.value = ''; render() }
   })
 }
 // 지연 로드한 SQLite 스크립트가 준비된 뒤 초기화한다.
