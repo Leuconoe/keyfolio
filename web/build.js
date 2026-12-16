@@ -15,7 +15,7 @@ execFileSync(existsSync(local) ? local : 'wasm-bindgen', [
 for (const file of ['index.html', 'site.css', 'site.js', 'assets']) {
   cpSync('../docs/' + file, 'dist/' + file, {recursive: true})
 }
-for (const file of ['index.html', 'app.css', 'app.js', 'editor.js', 'db.js', 'shared.js', 'import-worker.js', 'share.js', 'share-worker.js', 'search.js']) {
+for (const file of ['index.html', 'app.css', 'app.js', 'editor.js', 'db.js', 'shared.js', 'import-worker.js', 'search.js']) {
   cpSync(file, out + '/' + file)
 }
 cpSync('../src/schema.sql', out + '/schema.sql')

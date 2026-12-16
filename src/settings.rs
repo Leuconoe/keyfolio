@@ -86,7 +86,7 @@ pub struct Settings {
     report: report::Report,
     transfer: transfer::Transfer,
     excel: crate::sheet_import::Import,
-    share: crate::share::Share,
+    snapshot_import: crate::snapshot_import::Import,
     drive: drive::Drive,
     manual: bool,
     code: String,
@@ -125,7 +125,7 @@ impl Settings {
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.button(tr("닫기")).clicked(){self.open=false;}});
             });
             ui.horizontal_wrapped(|ui|{
-                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트","컬렉션 공유"].iter().enumerate(){
+                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트","스냅샷 가져오기"].iter().enumerate(){
                     ui.selectable_value(&mut self.tab,n,tr(label));
                 }
             });
@@ -195,7 +195,7 @@ impl Settings {
                         });
                         ui.label(tr(&self.status));
                     }
-                    4=>restored=self.share.show(ui,items,store),
+                    4=>restored=self.snapshot_import.show(ui,items,store),
                     _=>self.report.show(ui),
                 }
             });
@@ -207,7 +207,7 @@ impl Settings {
             self.excel = Default::default();
         }
         if !self.open || self.tab != 4 {
-            self.share = Default::default();
+            self.snapshot_import = Default::default();
         }
         restored
     }

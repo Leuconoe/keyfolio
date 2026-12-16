@@ -13,7 +13,6 @@ on:
       - src/model.rs
       - src/search_terms.txt
       - src/sheet_plan.rs
-      - src/share_format.rs
       - src/snapshot.rs
       - src/sheet_photos.rs
       - src/xlsx.rs

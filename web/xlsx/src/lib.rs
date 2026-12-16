@@ -1,9 +1,7 @@
-//! 가져오기와 공유 작업이 끝나면 Web Worker와 함께 해제한다.
+//! XLSX 또는 스냅샷 가져오기가 끝나면 Web Worker와 함께 해제한다.
 #[allow(dead_code)]
 #[path = "../../../src/model.rs"]
 mod model;
-#[path = "../../../src/share_format.rs"]
-mod share_format;
 #[path = "../../../src/sheet_photos.rs"]
 mod sheet_photos;
 #[path = "../../../src/sheet_plan.rs"]
@@ -25,21 +23,9 @@ pub fn preview(file: &[u8], existing: &str) -> Result<String, String> {
 }
 
 #[wasm_bindgen]
-pub fn share_encode(json: &str) -> Result<String, String> {
-    share_format::encode(serde_json::from_str(json).map_err(|_| share_format::INVALID)?)
-}
-
-#[wasm_bindgen]
-pub fn share_decode(text: &str, existing: &str) -> Result<String, String> {
-    let items =
-        serde_json::from_str::<Vec<model::Item>>(existing).map_err(|_| share_format::INVALID)?;
-    serialize(share_format::decode(text, &items)?)
-}
-
-#[wasm_bindgen]
 pub fn snapshot_decode(file: &[u8], existing: &str) -> Result<String, String> {
-    let items =
-        serde_json::from_str::<Vec<model::Item>>(existing).map_err(|_| share_format::INVALID)?;
+    let items = serde_json::from_str::<Vec<model::Item>>(existing)
+        .map_err(|_| "기존 품목을 읽을 수 없습니다.".to_string())?;
     serialize(snapshot::open(file, &items)?)
 }
 
