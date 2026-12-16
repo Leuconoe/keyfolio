@@ -60,6 +60,10 @@ KeyLab DB 열기 ↗|Open KeyLab DB ↗|打开 KeyLab DB ↗|開啟 KeyLab DB �
 스위치 연결|Link switches|关联轴体|連結軸體|Vincular switches
 총 {n}개 장착|{n} installed|共安装 {n} 个|共安裝 {n} 個|Instalados: {n}
 스위치 이름 직접 입력|Enter switch name|输入轴体名称|輸入軸體名稱|Digite o nome do switch
+여러 장을 선택할 수 있습니다.|Select one or more photos.|可选择多张照片。|可選取多張照片。|Selecione uma ou mais fotos.
+장착 수량 미입력|Installed quantity missing|未填写安装数量|未填寫安裝數量|Quantidade instalada pendente
+입력한 수량만큼 스위치 탭의 보유·장착 수량이 늘어납니다.|Adds this quantity to both owned and installed switches.|输入的数量会同时计入轴体的持有量和安装量。|輸入的數量會同時計入軸體的持有量和安裝量。|Soma essa quantidade aos switches em posse e instalados.
+키보드에서 직접 입력한 스위치 이름을 먼저 지워 주세요.|Clear the manually entered switch name on the keyboard first.|请先清除键盘中手动输入的轴体名称。|請先清除鍵盤中手動輸入的軸體名稱。|Remova primeiro o nome do switch digitado no teclado.
 기존 재고 연결|Use existing stock|关联现有库存|連結現有庫存|Usar estoque existente
 완제 포함 스위치 신규 등록|Add switches included with keyboard|新增成品键盘自带的轴体|新增成品鍵盤隨附的軸體|Cadastrar switches de fábrica
 액세서리·비품 연결  ·  {parts}개 장착 중|Accessories and parts  ·  {parts} installed|配件和零件  ·  已安装 {parts} 个|配件和零件  ·  已安裝 {parts} 個|Acessórios e peças  ·  {parts} em uso

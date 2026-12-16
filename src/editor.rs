@@ -124,6 +124,7 @@ pub struct Editor {
     disposal_manual: bool,
     photo: Option<Vec<u8>>,
     preview: Option<TextureHandle>,
+    thumbnails: Vec<Option<TextureHandle>>,
     confirm: bool,
     error: String,
     link_filter: String,
@@ -295,20 +296,33 @@ fn mounted_count(item: &Item, items: &[Item], cat: Category) -> i64 {
 
 pub const CURRENCIES: [&str; 8] = ["KRW", "USD", "CNY", "JPY", "EUR", "GBP", "TWD", "HKD"];
 pub fn currencies(ui: &mut Ui, code: &mut String, manual: &mut bool) {
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         ui.label(tr("통화"));
-        ui.spacing_mut().button_padding.x = 7.;
-        for c in CURRENCIES {
-            if ui.selectable_label(!*manual && code == c, c).clicked() {
-                *code = c.into();
-                *manual = false;
-            }
-        }
-        let direct = ui.selectable_label(*manual, tr("직접 입력")).clicked();
-        if direct && !*manual {
-            *manual = true;
-            code.clear();
-        }
+        let mut direct = false;
+        ComboBox::from_id_salt("currency")
+            .width(106.)
+            .height(400.)
+            .truncate()
+            .selected_text(if *manual {
+                tr("직접 입력")
+            } else {
+                code.as_str()
+            })
+            .show_ui(ui, |ui| {
+                for c in CURRENCIES {
+                    if ui.selectable_label(!*manual && code == c, c).clicked() {
+                        *code = c.into();
+                        *manual = false;
+                    }
+                }
+                if ui.selectable_label(*manual, tr("직접 입력")).clicked() {
+                    direct = true;
+                    if !*manual {
+                        code.clear();
+                    }
+                    *manual = true;
+                }
+            });
         if *manual {
             let edit = home::input(
                 ui,
@@ -388,6 +402,7 @@ impl Editor {
             }),
             history,
             photo_index: 0,
+            thumbnails: Vec::new(),
             snapshot: Default::default(),
             options: crate::gallery::COMPACT,
             signature: Default::default(),
@@ -453,23 +468,6 @@ impl Editor {
                 }
             }
         }
-        ui.horizontal_wrapped(|ui| {
-            let url = "https://www.keylabdb.com/en/switches";
-            if ui
-                .button(tr("KeyLab DB 열기 ↗"))
-                .on_hover_text(url)
-                .clicked()
-            {
-                ui.ctx().open_url(OpenUrl::new_tab(url));
-            }
-            ui.label(tr(
-                "스위치를 고른 뒤 상세 페이지 본문을 Ctrl+A → Ctrl+C로 복사하세요.",
-            ));
-        });
-        ui.colored_label(
-            MUTED,
-            tr("여기서 Ctrl+V를 누르면 이름, 제조사, 압력 등 빈칸이 자동으로 채워집니다."),
-        );
         if self.pending.is_none() {
             let mut content=ui.input_mut(|i|{
                 let pos=i.events.iter().position(|e|matches!(e,Event::Paste(text)
@@ -478,8 +476,12 @@ impl Editor {
                 if let Event::Paste(text)=i.events.remove(pos){Some(text)}else{None}
             });
             ui.horizontal_wrapped(|ui| {
+                ui.colored_label(MUTED, "KeyLab DB");
                 if ui
-                    .add(primary(tr("복사한 사양 붙여넣기  Ctrl+V")))
+                    .button(tr("복사한 사양 붙여넣기  Ctrl+V"))
+                    .on_hover_text(tr(
+                        "스위치를 고른 뒤 상세 페이지 본문을 Ctrl+A → Ctrl+C로 복사하세요.",
+                    ))
                     .clicked()
                 {
                     content = arboard::Clipboard::new()
@@ -543,7 +545,7 @@ impl Editor {
                 .map(Vec::as_slice)
         }
     }
-    fn photo_nav(&mut self, ui: &mut Ui, editing: bool) {
+    fn photo_nav(&mut self, ui: &mut Ui) {
         if self.item.gallery.is_empty() {
             return;
         }
@@ -564,17 +566,11 @@ impl Editor {
             }
             if self.photo_index == 0 {
                 ui.colored_label(VIOLET, tr("대표 사진"));
-            } else if editing
-                && ui.button(tr("대표로 지정")).clicked()
-                && let Some(main) = &mut self.photo
-            {
-                std::mem::swap(main, &mut self.item.gallery[self.photo_index - 1]);
-                self.photo_index = 0;
             }
         });
     }
+
     fn picture(&mut self, ui: &mut Ui) {
-        self.photo_nav(ui, true);
         if let Some(img) = ui.input(|i| {
             i.events.iter().find_map(|e| {
                 if let Event::PasteImage(img) = e {
@@ -586,15 +582,36 @@ impl Editor {
         }) {
             self.set_photo(ui.ctx(), photo::pasted(&img));
         }
-        ui.horizontal_wrapped(|ui| {
-            if let Some(tex) = &self.preview {
-                let size = tex.resolution_vec2();
-                ui.image((tex.id(), size * (82. / size.max_elem())))
-                    .on_hover_ui(|ui| {
-                        ui.image((tex.id(), size * (360. / size.max_elem())));
-                    });
-            }
-            if ui.button(tr("+ 사진 추가")).clicked()
+        // 원본은 저장용으로 유지하고 작은 미리보기만 한 번씩 만든다.
+        for bytes in self
+            .photo
+            .iter()
+            .chain(self.item.gallery.iter())
+            .skip(self.thumbnails.len())
+        {
+            let thumb = image::load_from_memory(bytes).ok().map(|img| {
+                let img = img.thumbnail(240, 180).into_rgba8();
+                let buf = ColorImage::from_rgba_unmultiplied(
+                    [img.width() as usize, img.height() as usize],
+                    img.as_raw(),
+                );
+                ui.ctx()
+                    .load_texture("editor-thumbnail", buf, TextureOptions::LINEAR)
+            });
+            self.thumbnails.push(thumb);
+        }
+        ui.horizontal(|ui| {
+            let tile = vec2(80., 64.);
+            if ui
+                .add_sized(
+                    tile,
+                    Button::new(RichText::new("+").size(28.).color(VIOLET))
+                        .fill(Color32::from_rgb(246, 244, 255))
+                        .corner_radius(9)
+                        .stroke(Stroke::new(1., home::LINE)),
+                )
+                .on_hover_text(tr("+ 사진 추가"))
+                .clicked()
                 && let Some(paths) = rfd::FileDialog::new()
                     .add_filter(tr("이미지"), &["png", "jpg", "jpeg", "webp"])
                     .pick_files()
@@ -608,25 +625,80 @@ impl Editor {
                     );
                 }
             }
-            if ui.button(tr("사진 붙여넣기  Ctrl+V")).clicked() {
-                self.set_photo(ui.ctx(), photo::clipboard());
-            }
-            if self.photo.is_some() && ui.button(tr("사진 제거")).clicked() {
-                if self.photo_index > 0 {
-                    self.item.gallery.remove(self.photo_index - 1);
-                } else {
-                    self.photo = if self.item.gallery.is_empty() {
-                        None
-                    } else {
-                        Some(self.item.gallery.remove(0))
-                    };
+            ScrollArea::horizontal()
+                .id_salt("editor-photos")
+                .max_width((ui.available_width() - 232.).max(90.))
+                .show(ui, |ui| {
+                    ui.set_min_height(tile.y);
+                    for (index, texture) in self.thumbnails.iter().enumerate() {
+                        let (rect, response) = ui.allocate_exact_size(tile, Sense::click());
+                        if let Some(tex) = texture {
+                            let uv = crate::views::cover_uv(tex.resolution_vec2(), tile);
+                            ui.painter().add(
+                                epaint::RectShape::filled(rect, 8, Color32::WHITE)
+                                    .with_texture(tex.id(), uv),
+                            );
+                        }
+                        if index == self.photo_index || response.hovered() {
+                            ui.painter().rect_stroke(
+                                rect,
+                                8,
+                                Stroke::new(2., VIOLET),
+                                StrokeKind::Inside,
+                            );
+                        }
+                        if response.clicked() {
+                            self.photo_index = index;
+                        }
+                        if let Some(tex) = texture {
+                            response.on_hover_ui(|ui| {
+                                ui.image((tex.id(), tex.resolution_vec2()));
+                            });
+                        }
+                    }
+                });
+            ui.vertical(|ui| {
+                ui.set_width(222.);
+                ui.spacing_mut().item_spacing.y = 4.;
+                ui.spacing_mut().interact_size.y = 30.;
+                if ui.button(tr("사진 붙여넣기  Ctrl+V")).clicked() {
+                    self.set_photo(ui.ctx(), photo::clipboard());
                 }
-                self.photo_index = 0;
-                self.preview = self
-                    .photo
-                    .as_ref()
-                    .and_then(|p| home::texture(ui.ctx(), "photo", p).ok());
-            }
+                if self.photo.is_none() {
+                    ui.weak(tr("여러 장을 선택할 수 있습니다."));
+                    return;
+                }
+                ui.horizontal(|ui| {
+                    if let Some(main) = &mut self.photo {
+                        if self.photo_index == 0 {
+                            ui.colored_label(VIOLET, tr("대표 사진"));
+                        } else if ui.button(tr("대표로 지정")).clicked() {
+                            std::mem::swap(main, &mut self.item.gallery[self.photo_index - 1]);
+                            self.thumbnails.swap(0, self.photo_index);
+                            self.photo_index = 0;
+                        }
+                    }
+                    if self.photo.is_some() && ui.button(tr("사진 제거")).clicked() {
+                        if self.photo_index < self.thumbnails.len() {
+                            self.thumbnails.remove(self.photo_index);
+                        }
+                        if self.photo_index > 0 {
+                            self.item.gallery.remove(self.photo_index - 1);
+                        } else {
+                            self.photo = if self.item.gallery.is_empty() {
+                                None
+                            } else {
+                                Some(self.item.gallery.remove(0))
+                            };
+                        }
+                        self.photo_index = 0;
+                        self.preview = self
+                            .photo
+                            .as_ref()
+                            .and_then(|p| home::texture(ui.ctx(), "photo", p).ok());
+                    }
+                });
+            });
         });
     }
 
@@ -726,7 +798,7 @@ impl Editor {
         }
     }
 
-    fn form(&mut self, ui: &mut Ui, items: &[Item], groups: &[(Category, String)]) {
+    fn tabs(&mut self, ui: &mut Ui) {
         if self.item.id.is_none() {
             ui.horizontal_wrapped(|ui| {
                 for cat in Category::ALL {
@@ -744,6 +816,8 @@ impl Editor {
                         i.cap_links.clear();
                         i.color.clear();
                         i.switch_name.clear();
+                        i.manual_count = 0;
+                        i.pending_switch_id = None;
                         self.error.clear();
                         i.category = cat;
                         i.subgroup.clear();
@@ -763,10 +837,14 @@ impl Editor {
                 }
             });
         }
+    }
+
+    fn form(&mut self, ui: &mut Ui, items: &[Item], groups: &[(Category, String)]) {
+        self.picture(ui);
         if self.item.category == Category::Switch {
             self.import_switch(ui);
         }
-        self.picture(ui);
+        ui.separator();
         let i = &mut self.item;
         let cat = i.category;
         let saved = items.iter().filter(|it| it.category == cat);
@@ -821,6 +899,22 @@ impl Editor {
                 saved.clone().map(|it| it.maker.as_str()),
             );
         });
+        if cat == Category::Switch {
+            ui.columns(2, |cols| {
+                field(
+                    &mut cols[0],
+                    tr(cat.fields().1),
+                    &mut i.variant,
+                    saved.clone().map(|it| it.variant.as_str()),
+                );
+                field(
+                    &mut cols[1],
+                    tr("바닥압 (gf)"),
+                    &mut i.bottom_out,
+                    saved.clone().map(|it| it.bottom_out.as_str()),
+                );
+            });
+        }
         ui.collapsing(tr("상세 사양 및 튜닝"), |ui| {
             ui.columns(2, |cols| {
                 let (a, b) = cat.fields();
@@ -885,71 +979,6 @@ impl Editor {
                 );
             }
         });
-        ui.columns(2, |cols| {
-            field(
-                &mut cols[0],
-                if cat == Category::Artisan {
-                    tr("보관함 / 장착 위치")
-                } else {
-                    tr("보관 위치")
-                },
-                &mut i.location,
-                saved.clone().map(|it| it.location.as_str()),
-            );
-            field(
-                &mut cols[1],
-                tr("구매처 / 입수 경로"),
-                &mut i.seller,
-                saved.clone().map(|it| it.seller.as_str()),
-            );
-        });
-        ui.horizontal(|ui| {
-            if cat != Category::Keyboard {
-                ui.label(tr("보유 수량"));
-                let min = if matches!(
-                    cat,
-                    Category::Switch | Category::Accessory | Category::Keycaps
-                ) {
-                    0
-                } else {
-                    1
-                };
-                home::input(ui, DragValue::new(&mut i.quantity).range(min..=999999));
-            }
-            ui.label(tr("총 구매가"));
-            price_input(ui, &mut self.price);
-        });
-        currencies(ui, &mut i.currency, &mut self.currency_manual);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("처분 금액"));
-            price_input(ui, &mut self.disposal_price);
-            ui.colored_label(MUTED, tr("금액을 입력하면 처분중으로 표시됩니다."));
-        });
-        if !self.disposal_price.trim().is_empty() {
-            ui.push_id("disposal-currency", |ui| {
-                currencies(ui, &mut self.disposal_currency, &mut self.disposal_manual)
-            });
-        }
-        ui.horizontal(|ui| {
-            let mut enabled = !i.purchase_date.is_empty();
-            ui.checkbox(&mut enabled, tr("구매일자"));
-            if enabled {
-                let mut date = i
-                    .purchase_date
-                    .parse::<jiff::civil::Date>()
-                    .unwrap_or_else(|_| jiff::ZonedDateTime::now().date());
-                ui.add(
-                    egui_extras::DatePickerButton::new(&mut date)
-                        .id_salt("purchase_date")
-                        .calendar_week(false)
-                        .show_icon(false),
-                );
-                i.purchase_date = date.to_string();
-            } else {
-                i.purchase_date.clear();
-                ui.colored_label(MUTED, tr("미입력"));
-            }
-        });
         if i.disposed() {
             ui.label(tr("처분을 취소한 뒤 장착할 수 있습니다."));
         } else if cat == Category::Keyboard {
@@ -963,6 +992,7 @@ impl Editor {
                     let title = current.map_or(tr("키캡 세트 선택"), |k| k.name.as_str());
                     ComboBox::from_id_salt("caps")
                         .width(336.)
+                        .truncate()
                         .selected_text(title)
                         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
                         .show_ui(ui, |ui| {
@@ -1045,6 +1075,19 @@ impl Editor {
                 } else {
                     self.links(ui, items, false);
                 }
+            } else if !self.item.switch_name.trim().is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(tr("장착 수량 *"));
+                    home::input(
+                        ui,
+                        DragValue::new(&mut self.item.manual_count)
+                            .range(0..=999999)
+                            .suffix(tr("개")),
+                    );
+                    ui.weak(tr(
+                        "입력한 수량만큼 스위치 탭의 보유·장착 수량이 늘어납니다.",
+                    ));
+                });
             }
             let parts = mounted_count(&self.item, items, Category::Accessory);
             CollapsingHeader::new(
@@ -1062,30 +1105,86 @@ impl Editor {
             .id_salt("switch_mount")
             .show(ui, |ui| self.links(ui, items, false));
         }
+        ui.separator();
+        let i = &mut self.item;
+        ui.columns(2, |cols| {
+            field(
+                &mut cols[0],
+                if cat == Category::Artisan {
+                    tr("보관함 / 장착 위치")
+                } else {
+                    tr("보관 위치")
+                },
+                &mut i.location,
+                saved.clone().map(|it| it.location.as_str()),
+            );
+            field(
+                &mut cols[1],
+                tr("구매처 / 입수 경로"),
+                &mut i.seller,
+                saved.clone().map(|it| it.seller.as_str()),
+            );
+        });
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            if cat != Category::Keyboard {
+                ui.label(tr("보유 수량"));
+                let min = if matches!(
+                    cat,
+                    Category::Switch | Category::Accessory | Category::Keycaps
+                ) {
+                    0
+                } else {
+                    1
+                };
+                home::input(ui, DragValue::new(&mut i.quantity).range(min..=999999));
+                ui.separator();
+            }
+            ui.horizontal(|ui| {
+                ui.label(tr("총 구매가"));
+                price_input(ui, &mut self.price);
+                currencies(ui, &mut i.currency, &mut self.currency_manual);
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("처분 금액"));
+            price_input(ui, &mut self.disposal_price);
+            if self.disposal_price.trim().is_empty() {
+                ui.colored_label(MUTED, tr("금액을 입력하면 처분중으로 표시됩니다."));
+            } else {
+                ui.push_id("disposal-currency", |ui| {
+                    currencies(ui, &mut self.disposal_currency, &mut self.disposal_manual)
+                });
+            }
+        });
+        ui.horizontal(|ui| {
+            let mut enabled = !i.purchase_date.is_empty();
+            ui.checkbox(&mut enabled, tr("구매일자"));
+            if enabled {
+                let mut date = i
+                    .purchase_date
+                    .parse::<jiff::civil::Date>()
+                    .unwrap_or_else(|_| jiff::ZonedDateTime::now().date());
+                ui.add(
+                    egui_extras::DatePickerButton::new(&mut date)
+                        .id_salt("purchase_date")
+                        .calendar_week(false)
+                        .show_icon(false),
+                );
+                i.purchase_date = date.to_string();
+            } else {
+                i.purchase_date.clear();
+                ui.colored_label(MUTED, tr("미입력"));
+            }
+        });
         field(
             ui,
             tr("메모"),
             &mut self.item.notes,
             saved.clone().map(|it| it.notes.as_str()),
         );
-        if cat == Category::Switch {
-            ui.separator();
-            ui.label(RichText::new(tr("사용자 항목")).font(home::bold(16.)));
-            ui.columns(2, |cols| {
-                field(
-                    &mut cols[0],
-                    tr(cat.fields().1),
-                    &mut self.item.variant,
-                    saved.clone().map(|it| it.variant.as_str()),
-                );
-                field(
-                    &mut cols[1],
-                    tr("바닥압 (gf)"),
-                    &mut self.item.bottom_out,
-                    saved.clone().map(|it| it.bottom_out.as_str()),
-                );
-            });
-        }
+        ui.separator();
+        ui.label(RichText::new(tr("사용자 항목")).font(home::bold(16.)));
         let mut remove = None;
         for (index, (label, value)) in self.item.extra.iter_mut().enumerate() {
             ui.horizontal(|ui| {
@@ -1130,6 +1229,20 @@ impl Editor {
         };
         draft.normalize_switch_pressures();
         if draft.category == Category::Keyboard {
+            if self.link_switches || draft.switch_name.trim().is_empty() {
+                draft.switch_name.clear();
+                draft.pending_switch_id = None;
+                draft.manual_count = 0;
+            } else if draft.manual_count == 0 && !self.item.disposed() {
+                let unchanged = draft.pending_switch_id.is_some_and(|id| {
+                    items
+                        .iter()
+                        .any(|i| i.id == Some(id) && i.name == draft.switch_name)
+                });
+                if !unchanged {
+                    return Err("기본 스위치 이름과 장착 수량을 입력해 주세요.".into());
+                }
+            }
             if !self.link_caps {
                 draft.cap_links.clear();
             } else if draft.cap_links.is_empty() {
@@ -1160,6 +1273,12 @@ impl Editor {
         }
         let mut lines = vec![draft.name.clone()];
         let changes = if let Some(amount) = draft.disposal_price {
+            if draft.manual_count > 0 {
+                lines.push(format!(
+                    "{} × {} → 0",
+                    draft.switch_name, draft.manual_count
+                ));
+            }
             lines.push(format!(
                 "{} · {} {}",
                 tr("처분중"),
@@ -1246,7 +1365,7 @@ impl Editor {
             )
             .show(ctx, |ui| {
                 ui.set_width(620.);
-                self.photo_nav(ui, false);
+                self.photo_nav(ui);
                 let item = &self.item;
                 ui.colored_label(
                     VIOLET,
@@ -1359,6 +1478,27 @@ impl Editor {
                                 }
                             });
                         }
+                        if !item.pending_boards.is_empty() || item.pending_switch_id.is_some() {
+                            ui.separator();
+                            ui.strong(tr("장착 수량 미입력"));
+                            for target in items.iter().filter(|t| {
+                                t.id.is_some_and(|id| {
+                                    item.pending_boards.contains(&id)
+                                        || item.pending_switch_id == Some(id)
+                                })
+                            }) {
+                                if ui
+                                    .link(format!(
+                                        "{} · {}",
+                                        tr(target.category.label()),
+                                        target.name
+                                    ))
+                                    .clicked()
+                                {
+                                    self.navigate = target.id;
+                                }
+                            }
+                        }
                         if !item.cap_links.is_empty() || !item.mounted.is_empty() {
                             ui.separator();
                             ui.label(RichText::new(tr("연결된 소장품")).font(home::bold(16.)));
@@ -1424,6 +1564,7 @@ impl Editor {
             )
             .show(ctx, |ui| {
                 ui.set_width(650.);
+                ui.set_height((ctx.content_rect().height() - 74.).clamp(296., 764.));
                 let title = if self.item.id.is_some() {
                     tr("{category} 정보 수정").replace("{category}", tr(self.item.category.label()))
                 } else {
@@ -1435,13 +1576,25 @@ impl Editor {
                         ui.colored_label(VIOLET, tr("수정 모드"));
                     }
                 });
+                self.tabs(ui);
+                let footer_height = if self.error.is_empty() { 62. } else { 94. };
+                let scroll_height = (ui.available_height() - footer_height).max(100.);
                 ScrollArea::vertical()
-                    .id_salt("form")
-                    .max_height(ctx.content_rect().height() - 225.)
-                    .show(ui, |ui| self.form(ui, items, groups));
+                    .id_salt(("form", self.item.category as u8))
+                    .max_height(scroll_height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_width(636.);
+                        self.form(ui, items, groups);
+                    });
                 ui.separator();
                 if !self.error.is_empty() {
-                    ui.colored_label(Color32::DARK_RED, tr(&self.error));
+                    ui.add_sized(
+                        [ui.available_width(), 23.],
+                        Label::new(RichText::new(tr(&self.error)).color(Color32::DARK_RED))
+                            .truncate(),
+                    )
+                    .on_hover_text(tr(&self.error));
                 }
                 ui.horizontal(|ui| {
                     if let Some(id) = self.item.id {
@@ -1499,6 +1652,20 @@ impl Editor {
                         }
                         if ui.button(tr("취소")).clicked() {
                             result = Some(Outcome::Cancel);
+                        }
+                        if self.item.category == Category::Switch {
+                            ui.add_space(10.);
+                            let url = "https://www.keylabdb.com/en/switches";
+                            if ui
+                                .add(
+                                    Button::new(RichText::new(tr("KeyLab DB 열기 ↗")).color(MUTED))
+                                        .frame(false),
+                                )
+                                .on_hover_text(url)
+                                .clicked()
+                            {
+                                ui.ctx().open_url(OpenUrl::new_tab(url));
+                            }
                         }
                     });
                 });

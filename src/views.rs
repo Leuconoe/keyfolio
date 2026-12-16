@@ -80,7 +80,7 @@ impl Photos<'_> {
 }
 
 // 확대 후 프레임 밖으로 나가는 부분만 양쪽에서 같은 비율로 자른다.
-fn cover_uv(image: Vec2, frame: Vec2) -> Rect {
+pub(crate) fn cover_uv(image: Vec2, frame: Vec2) -> Rect {
     let scale = (frame / image).max_elem();
     Rect::from_center_size(pos2(0.5, 0.5), frame / (image * scale))
 }
@@ -115,9 +115,24 @@ pub enum Open {
     Edit(Item),
 }
 
-pub fn toolbar(ui: &mut Ui, view: &mut View, items: &[&Item]) -> Option<Open> {
+pub fn toolbar(
+    ui: &mut Ui,
+    view: &mut View,
+    items: &[&Item],
+    filters: impl FnOnce(&mut Ui),
+) -> Option<Open> {
     let mut action = None;
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.;
+        if ui.available_width() < 1030. {
+            ui.menu_button(tr("필터"), |ui| {
+                ui.set_min_width(150.);
+                filters(ui);
+            });
+        } else {
+            filters(ui);
+        }
+        ui.separator();
         for (mode, key) in [
             (View::Grid, "그리드"),
             (View::Thumbnails, "섬네일"),
@@ -130,6 +145,7 @@ pub fn toolbar(ui: &mut Ui, view: &mut View, items: &[&Item]) -> Option<Open> {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ComboBox::from_id_salt("find-record")
                 .width(175.)
+                .truncate()
                 .selected_text(tr("등록 내역에서 찾기"))
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
                 .show_ui(ui, |ui| {
@@ -247,7 +263,11 @@ pub fn grid(ui: &mut Ui, items: &[&Item], photos: &mut Photos<'_>) -> Option<Ope
                                 item.quantity.to_string()
                             };
                             let amount = price(item);
-                            let category = if item.disposed() {
+                            let category = if item.pending_switch_id.is_some()
+                                || !item.pending_boards.is_empty()
+                            {
+                                tr("장착 수량 미입력").to_owned()
+                            } else if item.disposed() {
                                 format!("{} · {}", tr("처분중"), tr(item.category.label()))
                             } else {
                                 tr(item.category.label()).into()
@@ -343,7 +363,13 @@ fn thumbnail(
             .selectable(false),
     );
     let info = [
-        if item.disposed() { tr("처분중") } else { "" },
+        if item.disposed() {
+            tr("처분중")
+        } else if item.pending_switch_id.is_some() || !item.pending_boards.is_empty() {
+            tr("장착 수량 미입력")
+        } else {
+            ""
+        },
         tr(item.category.label()),
         &item.purchase_date,
         &item.maker,

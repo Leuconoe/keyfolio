@@ -59,6 +59,9 @@ Drive 동기화 보류|Drive sync paused|Drive 同步已暂停|Drive 同步已�
 구매 또는 처분 내역이 없습니다|No purchases or sales yet|暂无购买或出售记录|尚無購買或出售紀錄|Nenhuma compra ou venda registrada
 보유 품목 구매가 합계|Total paid for owned items|持有物品购买总额|持有物品購買總額|Total pago pelos itens em posse
 아직 등록된 소장품이 없습니다|Your collection is empty|还没有藏品|尚無收藏|Sua coleção está vazia
+필터|Filters|筛选|篩選|Filtros
+전체 상태|All statuses|全部状态|全部狀態|Todos os estados
+전체 분류|All categories|全部类别|所有類別|Categorias
 필터 초기화|Clear filters|清除筛选|清除篩選|Limpar filtros
 총 보유 {total}개 · 장착 {used}개 · 잔여 {left}개|Total {total} · Mounted {used} · Available {left}|持有 {total} · 已装 {used} · 剩余 {left}|持有 {total} · 已裝 {used} · 剩餘 {left}|Total {total} · Em uso {used} · Livres {left}
 커스텀|Custom|客制化|客製化|Personalizado

@@ -14,6 +14,47 @@ const images = [Uint8Array.of(0xff, 0xd8, 0xff), Uint8Array.of(1, 2, 3)];
 
 test.beforeEach(() => { globalThis.indexedDB = new IDBFactory(); });
 
+test('직접 입력한 수량만 보유와 장착에 추가하고 저장 실패 시 함께 되돌린다', async () => {
+  const db = await open()
+  const bought = await db.save(item('Switch','Mint',90))
+  const id = await db.save({...board,switch_name:'Mint',manual_count:67},images)
+  await db.save({...board,switch_name:' mint ',manual_count:87})
+  const get = id=>db.items().find(i=>i.id===id)
+  const batch = db.items().find(i=>i.manual_batch)
+  assert.equal(batch.quantity,154)
+  assert.equal(batch.mounted[id],67)
+  assert.equal(get(bought).quantity,90)
+  await db.save(get(id))
+  await assert.rejects(db.save({...board,switch_name:'Mint',manual_count:30,cap_links:[98765]}))
+  assert.equal(get(batch.id).quantity,154)
+  assert.deepEqual(db.photos(id),images)
+  db.close()
+})
+
+test('기존 이름은 수량을 추정하지 않고 한 번만 연결한다', async () => {
+  let db=await open()
+  const old=new SQL.Database()
+  old.run(schema)
+  for (const name of ['Spring Rain','spring  rain']) old.run('INSERT INTO items(info) VALUES(?)',[JSON.stringify({...board,switch_name:name})])
+  await db.replace(old.export())
+  old.close()
+  db.close()
+  db=await open()
+  assert.equal(db.items().length,3)
+  const batch=db.items().find(i=>i.manual_batch)
+  assert.equal(batch.quantity,0)
+  assert.equal(batch.pending_boards.length,2)
+  await assert.rejects(db.remove(batch.id),/스위치/)
+  const first = db.items().find(i=>i.id===1)
+  assert.equal(first.pending_switch_id,batch.id)
+  await db.save({...first,manual_count:67})
+  const updated = db.items().find(i=>i.id===batch.id)
+  assert.deepEqual(updated.pending_boards,[2])
+  assert.equal(updated.quantity,67)
+  assert.equal(updated.mounted[1],67)
+  db.close()
+})
+
 test('처분 확인 후 연결분만 한 번 차감하고 취소 시 재고와 장착을 함께 복구한다', async () => {
   const db=await open()
   const sw=await db.save(item('Switch','리니어',90))

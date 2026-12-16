@@ -55,6 +55,15 @@ pub struct Item {
     pub modes: [bool; 3],
     pub keycaps: String,
     pub switch_name: String,
+    // 이름만 기록했던 키보드는 수량을 확인하기 전까지 실제 장착 재고와 구분한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_switch_id: Option<i64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub manual_batch: bool,
+    #[serde(skip)]
+    pub manual_count: i64,
+    #[serde(skip)]
+    pub pending_boards: std::collections::BTreeSet<i64>,
     pub color: String,
     #[serde(skip)]
     pub cap_links: std::collections::BTreeSet<i64>,

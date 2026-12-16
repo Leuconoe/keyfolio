@@ -54,6 +54,11 @@ function info(source) {
       item.extra.some(pair => !Array.isArray(pair) || pair.length !== 2 || pair.some(v => typeof v !== 'string'))) {
     throw new Error(invalid);
   }
+  if (source.pending_switch_id != null) {
+    if (item.category !== 'Keyboard' || !validId(source.pending_switch_id)) throw new Error(invalid)
+    item.pending_switch_id = source.pending_switch_id
+  }
+  if (source.manual_batch === true && item.category === 'Switch') item.manual_batch = true
   if (!item.name.trim()) throw new Error('품목명을 입력해 주세요.');
   if (item.category === 'Switch') {
     item.extra = item.extra.filter(([label, value]) => {
@@ -106,7 +111,7 @@ function inventory(db) {
   for (const [id, json, photo] of rows(db, 'SELECT id,info,photo IS NOT NULL FROM items ORDER BY id DESC')) {
     if (!validId(id)) throw new Error(invalid);
     const item = info(JSON.parse(json));
-    items.set(id, { ...item, id, hasPhoto: !!photo, mounted: {}, cap_links: [] });
+    items.set(id, { ...item, id, hasPhoto: !!photo, mounted: {}, cap_links: [], pending_boards: [] });
   }
   for (const [board, part, qty] of rows(db, 'SELECT board,switches,qty FROM mounts')) {
     const keyboard = items.get(board);
@@ -131,6 +136,12 @@ function inventory(db) {
     for (const [part,n] of item.disposal_parts ?? []) {
       const kind=items.get(part)?.category
       if (!['Switch','Accessory','Keycaps'].includes(kind) || (kind==='Keycaps' && n!==1)) throw new Error(invalid)
+    }
+    if (item.pending_switch_id) {
+      const batch = items.get(item.pending_switch_id)
+      if (batch?.category !== 'Switch' || batch.disposal_price != null) throw new Error(invalid)
+      item.switch_name = batch.name
+      if (item.disposal_price == null) batch.pending_boards.push(item.id)
     }
     if (item.category === 'Keyboard') continue;
     const used = Object.values(item.mounted).reduce((a, b) => a + b, item.cap_links.length);
@@ -197,12 +208,66 @@ function changeStock(db,before,pairs,sign) {
   }
 }
 
+const switchKey = name => name.trim().replace(/\s+/g,' ').toLowerCase()
+function manualBatches(items) {
+  const batches = new Map()
+  for (const item of items.values()) {
+    if (item.manual_batch && item.disposal_price == null) batches.set(switchKey(item.name), item)
+  }
+  return batches
+}
+
+function registerSwitch(db, items, batches, board, quantity) {
+  const key = switchKey(board.switch_name)
+  let batch = batches.get(key)
+  const pending = items.get(board.pending_switch_id)
+  if (pending?.manual_batch && pending.disposal_price == null && switchKey(pending.name) === key) batch = pending
+  if (batch) {
+    if (quantity) {
+      batch.quantity += quantity
+      db.run('UPDATE items SET info=? WHERE id=?',[JSON.stringify(info(batch)),batch.id])
+    }
+  } else {
+    const entry = info({category:'Switch', name:board.switch_name.trim(), currency:board.currency, quantity, manual_batch:true})
+    db.run('INSERT INTO items(info) VALUES(?)',[JSON.stringify(entry)])
+    const id = rows(db,'SELECT last_insert_rowid()')[0][0]
+    batch = {...entry, id, mounted:{}, cap_links:[], pending_boards:[]}
+    items.set(id,batch)
+    batches.set(key,batch)
+  }
+  return batch.id
+}
+
+// v0.8.0에서 이전 버전의 이름 전용 데이터 변환을 제거할지 검토한다.
+function migrateSwitchNames(db, items) {
+  let batches
+  for (const board of items.values()) {
+    if (board.category !== 'Keyboard' || board.disposal_price != null || board.pending_switch_id ||
+        !board.switch_name.trim() || Object.keys(board.mounted).some(id => items.get(+id).category === 'Switch')) continue
+    batches ??= manualBatches(items)
+    board.pending_switch_id = registerSwitch(db,items,batches,board,0)
+    db.run('UPDATE items SET info=? WHERE id=?',[JSON.stringify(info(board)),board.id])
+  }
+  return !!batches
+}
+
 function saveItem(db, source, photos) {
   const item = info({...source,disposal_parts:undefined});
   const board = item.category === 'Keyboard';
   const before = inventory(db);
   let id = source.id;
   const old = before.get(id);
+  if (old?.pending_boards.length && item.disposal_price != null) throw new Error('키보드에서 직접 입력한 스위치 이름을 먼저 지워 주세요.')
+  if (source.manual_count) {
+    const n = source.manual_count
+    const mounted = source.mounted ?? old?.mounted ?? {}
+    if (!board || !validCount(n) || !item.switch_name.trim() || old?.disposal_price != null ||
+        Object.keys(mounted).some(id=>before.get(+id)?.category !== 'Accessory')) throw new Error('스위치 이름과 장착 수량을 확인하세요.')
+    const sid = registerSwitch(db,before,manualBatches(before),item,n)
+    source = {...source, mounted:{...mounted,[sid]:n}}
+    item.switch_name = ''
+    delete item.pending_switch_id
+  }
   const starting = board && old?.disposal_price==null && item.disposal_price!=null
   if (board && old?.disposal_price!=null) {
     if (source.cap_links?.length || Object.keys(source.mounted??{}).length) throw new Error('처분을 취소한 뒤 장착할 수 있습니다.')
@@ -256,6 +321,7 @@ function saveItem(db, source, photos) {
     const linked=inventory(db)
     record(db,linked,id)
     const current=linked.get(id)
+    delete item.pending_switch_id
     item.disposal_parts=[...Object.entries(current.mounted).map(([part,n])=>[+part,n]),...current.cap_links.map(part=>[part,1])]
     changeStock(db,before,item.disposal_parts,-1)
     db.run('DELETE FROM mounts WHERE board=?',[id])
@@ -263,6 +329,7 @@ function saveItem(db, source, photos) {
     db.run('UPDATE items SET info=? WHERE id=?',[JSON.stringify(item),id])
   }
   const after = inventory(db);
+  if (board && old?.disposal_price != null && item.disposal_price == null) migrateSwitchNames(db,after)
   for (const b of affected) record(db, after, b);
   return id;
 }
@@ -293,6 +360,7 @@ function importSheet(db, plan, includeDuplicates) {
     }
   }
   const current = inventory(db)
+  migrateSwitchNames(db,current)
   for (const row of added) {
     if (row.item.category !== 'Keyboard') continue
     const board = ids.get(row.key).id
@@ -321,8 +389,8 @@ export async function openCollection(SQL, schema) {
       staged = new SQL.Database(file);
       verify(staged, expected);
       staged.run(schema);
-      inventory(staged);
-      return staged;
+      const migrated = migrateSwitchNames(staged,inventory(staged))
+      return { staged, migrated };
     } catch {
       staged?.close();
       throw new Error(invalid);
@@ -331,7 +399,12 @@ export async function openCollection(SQL, schema) {
   if (bytes) {
     db.close();
     try {
-      db = readFile(bytes);
+      const loaded = readFile(bytes)
+      db = loaded.staged
+      if (loaded.migrated) {
+        await snapshot(storage,db.export(),revision)
+        revision++
+      }
     } catch (error) {
       storage.close();
       throw error;
@@ -342,7 +415,7 @@ export async function openCollection(SQL, schema) {
   // 원본을 직접 편집하지 않는다. 검증과 영구 저장이 끝나야 화면에도 새 사본을 노출한다.
   async function commit(edit, file) {
     const base = revision;
-    const next = edit ? new SQL.Database(bytes) : readFile(file);
+    const next = edit ? new SQL.Database(bytes) : readFile(file).staged;
     try {
       next.run('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON;');
       const result = edit?.(next);
@@ -378,6 +451,7 @@ export async function openCollection(SQL, schema) {
       }
       const item = all.get(id);
       if (!item) throw new Error('이미 삭제된 품목입니다.');
+      if (item.pending_boards.length) throw new Error('키보드에서 직접 입력한 스위치 이름을 먼저 지워 주세요.')
       if (Object.keys(item.mounted).length || item.cap_links.length) {
         throw new Error('키보드에서 연결된 키캡과 부품을 해제하고 저장한 뒤 삭제하세요.');
       }
