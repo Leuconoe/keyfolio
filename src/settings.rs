@@ -118,6 +118,9 @@ impl Settings {
         let mut restored = false;
         let modal=Modal::new(Id::unique("settings")).frame(Frame::new().inner_margin(24).corner_radius(18).fill(Color32::WHITE)).show(ctx,|ui|{
             ui.set_width(738.);
+            // 바깥 여백은 위아래 16pt, 프레임 안쪽은 각각 24pt로 유지한다.
+            let height = (ctx.content_rect().height() - 32.).min(800.);
+            ui.set_max_height(height - 48.);
             ui.horizontal(|ui|{
                 ui.heading(tr("설정"));
                 ui.label(format!("Keyfolio v{}",env!("CARGO_PKG_VERSION")));
@@ -129,7 +132,7 @@ impl Settings {
                 }
             });
             ui.separator();
-            ScrollArea::vertical().id_salt(("tab",self.tab)).max_height(ctx.content_rect().height()-205.).show(ui,|ui|{
+            ScrollArea::vertical().id_salt(("tab",self.tab)).auto_shrink([true, false]).show(ui,|ui|{
                 match self.tab{
                     0=>{
                         ui.horizontal(|ui|{
@@ -192,5 +195,38 @@ impl Settings {
             self.open = false;
         }
         restored
+    }
+}
+
+#[test]
+fn settings_tabs_keep_the_same_height_and_fit_the_window() {
+    let ctx = Context::default();
+    crate::home::theme(&ctx);
+    let mut store = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let mut pref = Preferences::default();
+    let mut settings = Settings::default();
+    for (width, height, expected) in [
+        (1280., 800., 768.),
+        (860., 600., 568.),
+        (1920., 1080., 800.),
+    ] {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(width, height));
+        for tab in 0..4 {
+            settings.tab = tab;
+            // egui는 이전 프레임에서 측정한 크기로 모달을 중앙에 배치한다.
+            for _ in 0..2 {
+                let input = RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                };
+                ctx.run_ui(input, |_| {
+                    settings.show(&ctx, &mut pref, &[], &mut store);
+                })
+                .drop_without_applying_deltas();
+            }
+            let rect = ctx.memory(|m| m.area_rect(Id::unique("settings"))).unwrap();
+            assert!(screen.contains_rect(rect), "tab {tab}: {rect:?}");
+            assert!((rect.height() - expected).abs() < 1., "tab {tab}: {rect:?}");
+        }
     }
 }
