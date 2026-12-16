@@ -186,9 +186,9 @@ impl Report {
         ui.label(tr("Leuconoe/keyfolio에 등록된 이슈는 누구나 읽을 수 있습니다. 개인 정보와 인증 정보는 빼 주세요."));
         ui.add_enabled_ui(self.pending.is_none(),|ui|{
             ui.label(tr("제목"));
-            let title=ui.add(TextEdit::singleline(&mut self.draft.title).desired_width(f32::INFINITY).hint_text(tr("어떤 문제가 발생했나요?")));
+            let title=crate::home::input(ui,TextEdit::singleline(&mut self.draft.title).desired_width(f32::INFINITY).hint_text(tr("어떤 문제가 발생했나요?")));
             ui.label(tr("내용"));
-            let body=ui.add(TextEdit::multiline(&mut self.draft.body).desired_rows(5).desired_width(f32::INFINITY)
+            let body=crate::home::input(ui,TextEdit::multiline(&mut self.draft.body).desired_rows(5).desired_width(f32::INFINITY)
                 .hint_text(tr("재현 순서, 기대한 결과, 실제 결과를 적어 주세요.")));
             if title.changed()||body.changed(){self.preview=None;self.agreed=false;self.message.clear();}
             ui.horizontal_wrapped(|ui|{
@@ -216,7 +216,7 @@ impl Report {
             ui.label(tr("운영자가 제공한 Worker 주소만 사용하세요. 입력한 제목과 본문만 해당 서버로 보냅니다."));
             ui.horizontal_wrapped(|ui|{
                 ui.label(tr("Worker 주소"));
-                if ui.add(TextEdit::singleline(worker_url).desired_width(318.).hint_text("https://keyfolio-reports.example.workers.dev")).changed(){
+                if crate::home::input(ui,TextEdit::singleline(worker_url).desired_width(318.).hint_text("https://keyfolio-reports.example.workers.dev")).changed(){
                     self.preview=None;self.agreed=false;self.message.clear();
                 }
                 if ui.button(tr("연결 확인")).clicked(){

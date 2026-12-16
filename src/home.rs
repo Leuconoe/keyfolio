@@ -9,13 +9,34 @@ pub const INK: Color32 = Color32::from_rgb(32, 27, 53);
 pub const MUTED: Color32 = Color32::from_rgb(104, 99, 125);
 pub const VIOLET: Color32 = Color32::from_rgb(103, 64, 219);
 pub const LINE: Color32 = Color32::from_rgb(228, 226, 238);
-const INPUT_BORDER: Color32 = Color32::from_gray(132);
+const INPUT_BORDER: Color32 = Color32::BLACK;
 const PAPER: Color32 = Color32::from_rgb(250, 249, 253);
 const WHITE: Color32 = Color32::WHITE;
 const LAVENDER: Color32 = Color32::from_rgb(233, 225, 251);
 
 pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
+}
+
+/// TextEdit uses the selection stroke on focus. DragValue switches between
+/// a button and a text edit, so both must keep the same permanent border.
+pub fn input(ui: &mut Ui, widget: impl Widget) -> Response {
+    let original = ui.style().clone();
+    let v = ui.visuals_mut();
+    let border = Stroke::new(1., INPUT_BORDER);
+    v.selection.stroke = border;
+    for state in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
+        state.bg_stroke = border;
+        state.expansion = 0.;
+    }
+    let response = ui.add(widget);
+    ui.set_style(original);
+    response
 }
 pub fn theme(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
@@ -62,7 +83,7 @@ pub fn theme(ctx: &Context) {
         s.visuals.panel_fill = PAPER;
         s.visuals.selection.bg_fill = Color32::from_rgb(220, 211, 255);
         s.visuals.text_edit_bg_color = Some(WHITE);
-        s.visuals.widgets.inactive.bg_stroke = Stroke::new(1., INPUT_BORDER);
+        s.visuals.widgets.inactive.bg_stroke = Stroke::new(1., Color32::from_gray(155));
         s.visuals.widgets.hovered.bg_stroke = Stroke::new(1., Color32::from_gray(92));
         s.visuals.widgets.active.bg_stroke = Stroke::new(1., VIOLET);
         s.visuals.selection.stroke = Stroke::new(1., VIOLET);
@@ -291,7 +312,7 @@ pub fn header(ui: &mut Ui, page: Page) -> Option<Action> {
         area(right - 168., y - 19., 168., 38.),
         12,
         PAPER,
-        Stroke::new(1., if resp.hovered() { VIOLET } else { INPUT_BORDER }),
+        Stroke::new(1., INPUT_BORDER),
         StrokeKind::Inside,
     );
     let c = pos2(right - 147., y - 1.);

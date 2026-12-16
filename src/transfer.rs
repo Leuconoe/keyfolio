@@ -533,12 +533,14 @@ impl Transfer {
                 }
             }
         }
-        let db = ui.add(
+        let db = crate::home::input(
+            ui,
             egui::TextEdit::singleline(&mut self.database)
                 .desired_width(f32::INFINITY)
                 .hint_text(tr("Notion 데이터베이스 링크 또는 ID")),
         );
-        let token = ui.add(
+        let token = crate::home::input(
+            ui,
             egui::TextEdit::singleline(&mut self.token)
                 .password(true)
                 .desired_width(f32::INFINITY)
