@@ -21,6 +21,8 @@ pub struct Preferences {
     pub start_list: bool,
     pub auto_photo: bool,
     pub snapshot: gallery::Options,
+    pub signature: gallery::Signature,
+    pub tutorial_seen: bool,
     endpoint: String,
     pub folder: String,
     pub sync_enabled: bool,
@@ -33,7 +35,9 @@ impl Default for Preferences {
             currency: "KRW".into(),
             start_list: false,
             auto_photo: true,
-            snapshot: [true; 10],
+            snapshot: gallery::COMPACT,
+            signature: Default::default(),
+            tutorial_seen: false,
             sync_enabled: false,
             endpoint: default_report_url(),
             folder: String::new(),
@@ -81,6 +85,7 @@ fn saved_report_url_uses_default_only_when_empty() {
 #[derive(Default)]
 pub struct Settings {
     pub open: bool,
+    tutorial: Option<crate::setup::Tutorial>,
     tab: usize,
     report: report::Report,
     transfer: transfer::Transfer,
@@ -90,6 +95,11 @@ pub struct Settings {
     pub status: String,
 }
 impl Settings {
+    pub fn start_tutorial(&mut self, pref: &Preferences) {
+        self.tutorial = Some(crate::setup::Tutorial::new(pref));
+        self.open = true;
+    }
+
     pub fn show(
         &mut self,
         ctx: &Context,
@@ -97,6 +107,14 @@ impl Settings {
         items: &[Item],
         store: &mut Store,
     ) -> bool {
+        if let Some(tutorial) = &mut self.tutorial {
+            if tutorial.show(ctx, pref) {
+                self.tutorial = None;
+                self.manual = false;
+                self.open = false;
+            }
+            return false;
+        }
         let mut restored = false;
         let modal=Modal::new(Id::unique("settings")).frame(Frame::new().inner_margin(24).corner_radius(18).fill(Color32::WHITE)).show(ctx,|ui|{
             ui.set_width(738.);
@@ -114,12 +132,13 @@ impl Settings {
             ScrollArea::vertical().id_salt(("tab",self.tab)).max_height(ctx.content_rect().height()-205.).show(ui,|ui|{
                 match self.tab{
                     0=>{
-                        ui.heading(tr("언어"));
-                        ui.horizontal_wrapped(|ui|{
-                            for (language,name) in Language::ALL {
-                                ui.selectable_value(&mut pref.language,language,name);
-                            }
+                        ui.horizontal(|ui|{
+                            ui.heading(tr("언어"));
+                            ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                                if ui.button(tr("설정 튜토리얼 다시 보기")).clicked(){self.start_tutorial(pref);}
+                            });
                         });
+                        crate::setup::profile(ui,pref);
                         ui.separator();
                         ui.heading(tr("시작 화면"));
                         ui.horizontal(|ui|{
@@ -143,6 +162,8 @@ impl Settings {
                             let mut restored_pref=Preferences::load(store);
                             restored_pref.language=pref.language;
                             restored_pref.view=pref.view;
+                            restored_pref.tutorial_seen=pref.tutorial_seen;
+                            restored_pref.signature=pref.signature.clone();
                             restored_pref.folder=pref.folder.clone();
                             restored_pref.endpoint=pref.endpoint.clone();
                             restored_pref.sync_enabled=false;

@@ -34,6 +34,7 @@ pub struct Editor {
     snapshot: crate::gallery::Snapshot,
     photo_index: usize,
     pub options: crate::gallery::Options,
+    pub signature: crate::gallery::Signature,
     pending: Option<std::sync::mpsc::Receiver<Result<Imported, String>>>,
     imported: bool,
     pub auto_photo: bool,
@@ -284,7 +285,8 @@ impl Editor {
             history,
             photo_index: 0,
             snapshot: Default::default(),
-            options: [true; 10],
+            options: crate::gallery::COMPACT,
+            signature: Default::default(),
             part_filter: String::new(),
             currency_manual: !CURRENCIES.contains(&item.currency.as_str()),
             auto_photo: true,
@@ -1012,8 +1014,14 @@ impl Editor {
                     .get(self.photo_index - 1)
                     .map(Vec::as_slice)
             };
-            self.snapshot
-                .show(ctx, &self.item, items, &mut self.options, photo);
+            self.snapshot.show(
+                ctx,
+                &self.item,
+                items,
+                &mut self.options,
+                &mut self.signature,
+                photo,
+            );
             return None;
         }
         let modal = Modal::new(Id::unique("details"))
