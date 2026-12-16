@@ -1,10 +1,14 @@
 import { openCollection } from './db.js'
 import { categories, money, escapeHTML as esc } from './shared.js'
 import { edit } from './editor.js'
+import { filterSpec, specKeywords } from './search.js'
+import { share } from './share.js'
 
 const $ = selector => document.querySelector(selector)
 const dialog = $('dialog')
 const search = $('#search')
+const specFilter = $('#spec-filter')
+const disposal = $('#disposal')
 const group = $('#group')
 const view = $('#view')
 const byId = new Map()
@@ -41,7 +45,7 @@ function modes(item) {
 function specs(item) {
   const [a,b] = {
     Keyboard: ['배열', '하우징'], Switch: ['타입 / 윤활', '작동압 (gf)'],
-    Keycaps: ['프로파일', '재질'], Accessory: ['종류', '규격 / 색상'], Artisan: ['조형', '컬러웨이'],
+    Keycaps: ['프로파일', '재질'], Accessory: ['종류', '규격 / 색상'], Artisan: ['디자인 이름', '색상 조합'],
   }[item.category]
   return [[a,item.spec],[b,item.variant],['바닥압 (gf)',item.bottom_out],
     ['색상',item.color],['결합 방식',item.mount],['보강판',item.plate],['튜닝',item.tuning],
@@ -65,6 +69,12 @@ function refresh() {
   if (page !== 'home') updateGroups()
 }
 function updateGroups() {
+  const spec = specFilter.value
+  const choices = [...new Set(items.filter(i=>i.category===category).map(filterSpec).filter(Boolean))].sort()
+  const label = category==='Keyboard' ? '모든 배열' : '모든 스위치 타입'
+  specFilter.replaceChildren(new Option(label,''), ...choices.map(value=>new Option(value,value)))
+  specFilter.hidden = !choices.length
+  if (choices.includes(spec)) specFilter.value = spec
   const current = group.value
   const groups = category ? db.groups(category) : []
   group.replaceChildren(new Option('모든 하위 분류', ''), ...groups.map(s => new Option(s, s)))
@@ -76,8 +86,8 @@ function route() {
   if (!db) return
   const [dest,key] = location.hash.slice(1).split('/')
   const next = ['list','purchases'].includes(dest) ? dest : 'home'
-  if (next !== page) search.value = ''
-  group.value = ''
+  if (next !== page) search.value = disposal.value = ''
+  group.value = specFilter.value = ''
   page = next
   category = page === 'list' && Object.hasOwn(categories, key) ? key : ''
   for (const a of document.querySelectorAll('nav a')) {
@@ -115,19 +125,23 @@ function render() {
   const terms = search.value.toLowerCase().trim().split(/\s+/)
   const purchasing = page === 'purchases'
   const found = items.filter(item => {
-    if ((category && item.category !== category) || (purchasing && item.price == null && !item.purchase_date) ||
-        (group.value && item.subgroup !== group.value)) return false
+    if ((category && item.category !== category) || (purchasing && item.price == null && item.disposal_price == null && !item.purchase_date) ||
+        (disposal.value && (disposal.value === 'selling') !== (item.disposal_price != null)) ||
+        (group.value && item.subgroup !== group.value) ||
+        (specFilter.value && filterSpec(item) !== specFilter.value)) return false
+    if (!terms[0]) return true
     const words = [categories[item.category], ...Object.values(item), ...specs(item).flat(),
-      ...links(item).map(([other]) => name(other))].join(' ').toLowerCase()
+      specKeywords(item), ...links(item).flatMap(([other]) => [name(other),specKeywords(other)])].join(' ').toLowerCase()
     return terms.every(word => words.includes(word))
   })
   let summary = `${found.length}개 품목`
   if (purchasing) found.sort((a,b) => b.purchase_date.localeCompare(a.purchase_date))
   if (purchasing && !hidePurchaseTotals) {
     const totals = new Map()
-    for (const {currency,price} of found) {
-      if (price != null) totals.set(currency, (totals.get(currency) ?? 0n) + BigInt(price))
+    for (const {currency,price,disposal_price} of found) {
+      if (price != null) totals.set(currency, (totals.get(currency) ?? 0n) + (disposal_price==null ? BigInt(price) : 0n))
     }
+    if (totals.size) summary += '  ·  보유 품목 구매가 합계'
     for (const [code,total] of totals) summary += '  ·  ' + money(total) + ' ' + code
   } else if (['Switch','Accessory','Keycaps'].includes(category)) {
     const total = found.reduce((n,i) => n+i.quantity,0)
@@ -140,9 +154,9 @@ function render() {
   clearPhotos()
   root.className = view.value
   if (!found.length) {
-    const filtered = search.value || group.value
+    const filtered = search.value || group.value || specFilter.value || disposal.value
     root.innerHTML = `<div class="empty"><h3>${filtered ? '검색 결과가 없습니다.' :
-      purchasing ? '구매일자나 구매가를 입력한 품목이 없습니다.' : '아직 등록한 품목이 없습니다.'}</h3>
+      purchasing ? '구매 또는 처분 내역이 없습니다.' : '아직 등록한 품목이 없습니다.'}</h3>
       ${filtered ? '<button id="reset">검색 초기화</button>' :
         '<button data-add>＋ 소장품 등록</button><button data-storage>DB 가져오기</button>'}</div>`
     return
@@ -151,8 +165,8 @@ function render() {
     const description = [item.spec,item.variant,...links(item).map(([part,n]) => name(part)+' × '+n)].filter(Boolean)
     return `<button class="entry${item.hasPhoto ? ' with-photo' : ''}" data-id="${item.id}">
       <span class="picture ${item.category}">${item.hasPhoto ? `<img alt="" data-photo="${item.id}">` : ''}</span>
-      <span class="identity"><small>${esc([item.subgroup || categories[item.category],item.purchase_date].filter(Boolean).join(' · '))}</small><strong>${esc(name(item))}</strong></span>
-      <span class="quantity">${inventory(item)}</span><span class="cost">${esc(price(item))}</span>
+      <span class="identity"><small>${esc([item.disposal_price != null && '처분중',item.subgroup || categories[item.category],item.purchase_date].filter(Boolean).join(' · '))}</small><strong>${esc(name(item))}</strong></span>
+      <span class="quantity">${inventory(item)}</span><span class="cost">${esc(price(item))}${item.disposal_price == null ? '' : '<br>처분 '+esc(money(item.disposal_price)+' '+item.disposal_currency)}</span>
       ${view.value === 'detail' ? `<span class="description">${esc(description.join(' · '))}</span>` : ''}
     </button>`
   }).join('')
@@ -171,8 +185,9 @@ function detail(id) {
   clearGallery()
   const connected = links(item)
   const history = item.category === 'Keyboard' ? db.history(id) : []
-  const rows = [['제조사',item.maker],['카테고리',categories[item.category]],['하위 분류',item.subgroup],
+  const rows = [[item.category==='Artisan'?'제작자':'제조사',item.maker],['카테고리',categories[item.category]],['하위 분류',item.subgroup],
     ['보유 수량',inventory(item)],...specs(item),['구매 금액',price(item)],['구매처',item.seller],
+    ['처분 금액',item.disposal_price == null ? '' : money(item.disposal_price)+' '+item.disposal_currency+' · 처분중'],
     ['구매일자',item.purchase_date],['보관 위치',item.location],['메모',item.notes]]
   modal(item.name, `
     ${pictures.length ? `<div class="gallery">${pictures.map(bytes => `<img src="${photo(bytes,galleryUrls)}" alt="소장품 사진">`).join('')}</div>` : ''}
@@ -213,6 +228,8 @@ function excel() {
   dialog.close()
   modal('Excel 가져오기', `
     <p>Keyfolio에서 내보낸 XLSX 또는 카테고리별 시트를 선택하세요. 품목마다 삽입된 사진 한 장을 가져옵니다. 기존 품목은 변경하지 않습니다.</p>
+    <p><a class="template" href="./Keyfolio-template.xlsx" download>엑셀 양식 다운로드</a></p>
+    <p>양식의 소장품 시트에 품목명과 분류를 입력하세요. 작성 안내 시트에서 예시를 볼 수 있습니다.</p>
     <input type="file" id="xlsx" accept=".xlsx" aria-label="XLSX 파일 선택">
     <p id="plan-summary" role="status"></p>
     <label class="check" hidden><input type="checkbox" id="duplicates">중복 후보와 연결된 품목도 새로 추가</label>
@@ -286,23 +303,19 @@ function excel() {
   dialog.addEventListener('close',cleanup)
 }
 
-function storage() {
+function settings() {
   if (!db) return
-  modal('설정 및 데이터 관리', `
+  modal('설정', `
     <h3>구매 내역</h3>
     <label class="check"><input type="checkbox" id="hide-totals" ${hidePurchaseTotals ? 'checked' : ''}>총 금액 숨김</label>
     <p class="muted">통화별 합계만 숨깁니다. 개별 품목의 구매가는 계속 표시됩니다.</p>
-    <h3>이 브라우저에 ${items.length}개 품목이 있습니다.</h3>
-    <p>데이터는 이 기기의 브라우저에 저장됩니다. 다른 기기나 데스크톱 앱과 자동으로 동기화되지 않습니다.</p>
-    <button id="excel">Excel 가져오기</button>
-    <h3>SQLite 백업</h3>
-    <p>사진과 구매 내역, 메모, 가져온 데스크톱 설정도 포함됩니다. 개인 폴더에 보관하세요.</p>
-    <button id="download">DB 내보내기</button>
-    <h3>백업으로 교체</h3>
-    <p>데스크톱 앱을 종료한 뒤 <code>data/collection.sqlite3</code> 또는 Keyfolio 백업을 선택하세요. 기존 웹 컬렉션 전체를 교체하므로 먼저 내보내세요.</p>
-    <input id="file" type="file" accept=".sqlite3,.db,.sqlite" aria-label="가져올 SQLite 파일">
+    <h3>데이터 관리</h3>
+    <div class="row"><button id="share">컬렉션 공유</button><button id="excel">Excel 가져오기</button>
+      <button data-storage>DB 가져오기 · 내보내기 →</button></div>
     <p><a href="../" target="_blank" rel="noopener">데스크톱 버전 안내 ↗</a> · <a href="sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js 라이선스</a></p>`,
-    '<button class="primary" id="import" disabled>DB 가져오기</button>')
+    '<button class="primary" id="done">완료</button>')
+  $('#done').onclick = () => dialog.close()
+  $('#share').onclick = () => share({dialog,modal,db,items,specs,refresh,notify})
   $('#excel').onclick = excel
   $('#hide-totals').onchange = event => {
     hidePurchaseTotals = event.target.checked
@@ -313,6 +326,20 @@ function storage() {
       dialog.querySelector('.error').textContent = '설정을 저장할 수 없어 현재 탭에만 적용합니다.'
     }
   }
+}
+function storage() {
+  if (!db) return
+  dialog.close()
+  modal('DB 가져오기 · 내보내기', `
+    <h3>이 브라우저에 ${items.length}개 품목이 있습니다.</h3>
+    <p>데이터는 이 기기의 브라우저에 저장됩니다. 다른 기기나 데스크톱 앱과 자동으로 동기화되지 않습니다.</p>
+    <h3>SQLite 백업</h3>
+    <p>사진과 구매 내역, 메모, 가져온 데스크톱 설정도 포함됩니다. 개인 폴더에 보관하세요.</p>
+    <button id="download">DB 내보내기</button>
+    <h3>백업으로 교체</h3>
+    <p>데스크톱 앱을 종료한 뒤 <code>data/collection.sqlite3</code> 또는 Keyfolio 백업을 선택하세요. 기존 웹 컬렉션 전체를 교체하므로 먼저 내보내세요.</p>
+    <input id="file" type="file" accept=".sqlite3,.db,.sqlite" aria-label="가져올 SQLite 파일">`,
+    '<button class="primary" id="import" disabled>DB 가져오기</button>')
   $('#download').onclick = () => {
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([db.exportBytes()], {type:'application/vnd.sqlite3'}))
@@ -333,7 +360,7 @@ function storage() {
     try {
       await db.replace(new Uint8Array(await file.arrayBuffer()))
       dialog.close()
-      search.value = group.value = ''
+      search.value = group.value = specFilter.value = disposal.value = ''
       refresh()
       notify(`${items.length}개 품목을 가져왔습니다.`)
     } catch (e) { error.textContent = e.message }
@@ -370,13 +397,13 @@ async function start() {
   route()
   $('#main').hidden = false
   $('#loading').hidden = true
-  group.onchange = search.oninput = render
+  disposal.onchange = specFilter.onchange = group.onchange = search.oninput = render
   view.onchange = () => {
     try { localStorage.setItem('keyfolio-view',view.value) } catch {}
     render()
   }
   $('#find').onclick = find
-  $('#storage').onclick = storage
+  $('#storage').onclick = settings
   window.addEventListener('hashchange',route)
   document.addEventListener('keydown',e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -393,7 +420,7 @@ async function start() {
       dialog.close()
       detail(+button.dataset.id)
     }
-    if (button.id === 'reset') { search.value = group.value = ''; render() }
+    if (button.id === 'reset') { search.value = group.value = specFilter.value = disposal.value = ''; render() }
   })
 }
 // 지연 로드한 SQLite 스크립트가 준비된 뒤 초기화한다.

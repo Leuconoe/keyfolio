@@ -1,8 +1,23 @@
+PNG에 선택한 사양을 EXIF로 저장합니다. 이미지 복사 시 EXIF는 제외됩니다.|Saved PNG files include selected specs in EXIF. Clipboard copies omit EXIF.|保存的 PNG 会在 EXIF 中包含所选规格。复制图像时不包含 EXIF。|儲存的 PNG 會在 EXIF 中包含所選規格。複製圖片時不包含 EXIF。|O PNG salvo inclui as especificações selecionadas no EXIF. A cópia para a área de transferência exclui o EXIF.
+Base64 텍스트 또는 Keyfolio 스냅샷 원본 PNG를 선택하세요.|Open a Base64 text file or an original Keyfolio PNG snapshot.|请选择 Base64 文本或 Keyfolio 快照原始 PNG。|請選擇 Base64 文字或 Keyfolio 快照原始 PNG。|Escolha um texto Base64 ou uma captura PNG original do Keyfolio.
+Keyfolio 스냅샷 정보를 읽을 수 없습니다. EXIF가 유지된 원본 PNG를 선택하세요.|Cannot read the Keyfolio snapshot. Choose the original PNG with EXIF intact.|无法读取 Keyfolio 快照。请选择保留 EXIF 的原始 PNG。|無法讀取 Keyfolio 快照。請選擇保留 EXIF 的原始 PNG。|Não foi possível ler a captura do Keyfolio. Escolha o PNG original com EXIF intacto.
+컬렉션 공유|Share collection|分享收藏|分享收藏|Compartilhar coleção
+품목, 기본 사양, 장착 관계와 대표 사진 한 장만 공유합니다. Base64는 암호화되지 않습니다.|Only items, standard specs, installed parts and one cover photo per item are shared. Base64 is not encrypted.|仅分享物品、基本规格、安装关系和每件物品的一张主图。Base64 未加密。|僅分享物品、基本規格、安裝關係及每件物品的一張主圖。Base64 未加密。|Inclui apenas itens, especificações básicas, peças instaladas e uma foto por item. Base64 não é criptografado.
+Base64 복사|Copy Base64|复制 Base64|複製 Base64|Copiar Base64
+공유 코드를 복사했습니다.|Share code copied.|分享代码已复制。|分享代碼已複製。|Código copiado.
+공유 컬렉션 보기|View shared collection|查看分享的收藏|查看分享的收藏|Ver coleção compartilhada
+미리보기는 내 컬렉션을 변경하지 않습니다.|Previewing leaves your collection unchanged.|预览不会更改你的收藏。|預覽不會變更你的收藏。|A prévia não altera sua coleção.
+코드 붙여넣기|Paste code|粘贴代码|貼上代碼|Colar código
+공유 파일 열기|Open shared file|打开分享文件|開啟分享檔案|Abrir arquivo compartilhado
+공유 코드가 32 MiB를 초과합니다.|The share code exceeds 32 MiB.|分享代码超过 32 MiB。|分享代碼超過 32 MiB。|O código ultrapassa 32 MiB.
+올바른 Keyfolio 공유 코드를 선택하세요.|Choose a valid Keyfolio share code.|请选择有效的 Keyfolio 分享代码。|請選擇有效的 Keyfolio 分享代碼。|Use um código válido do Keyfolio.
+공유할 품목이 없습니다.|No items to share.|没有可分享的物品。|沒有可分享的物品。|Não há itens para compartilhar.
 Excel 내보내기|Export to Excel|导出到 Excel|匯出至 Excel|Exportar para Excel
 품목별 대표 사진 한 장과 사양, 장착 내역, 빌드 이력, 구매 정보, 메모를 저장합니다.|Save one cover photo per item, specifications, installed parts, build history, purchase details and notes.|保存每件藏品的主图、规格、安装记录、组装历史、购买信息和备注。|儲存每件收藏的主圖、規格、安裝紀錄、組裝歷史、購買資訊和備註。|Salve uma foto de capa por item, especificações, peças instaladas, histórico, compras e notas.
 Excel 가져오기|Import from Excel|从 Excel 导入|從 Excel 匯入|Importar do Excel
 Keyfolio XLSX 또는 카테고리별 시트를 읽습니다. 기존 품목은 변경하지 않습니다.|Read a Keyfolio XLSX or category sheets. Existing items stay unchanged.|读取 Keyfolio XLSX 或分类工作表。不会修改现有藏品。|讀取 Keyfolio XLSX 或分類工作表。不會變更現有收藏。|Leia um XLSX do Keyfolio ou planilhas por categoria. Os itens existentes não serão alterados.
 XLSX 파일 선택|Choose XLSX file|选择 XLSX 文件|選擇 XLSX 檔案|Escolher arquivo XLSX
+엑셀 양식 다운로드|Download Excel template|下载 Excel 模板|下載 Excel 範本|Baixar modelo do Excel
 중복 후보와 연결된 품목도 새로 추가|Also add potential duplicates and their linked items as new items|将可能重复的藏品及关联藏品也作为新藏品添加|將可能重複的收藏和關聯收藏也新增為新項目|Também adicionar possíveis duplicatas e itens vinculados como novos
 추가 {n}건 · 제외 {skip}건 · 대표 사진 {photos}장 · 오류 {errors}건|Add {n} · Skip {skip} · Photos {photos} · Errors {errors}|新增 {n} · 跳过 {skip} · 主图 {photos} · 错误 {errors}|新增 {n} · 略過 {skip} · 主圖 {photos} · 錯誤 {errors}|Adicionar {n} · Ignorar {skip} · Fotos {photos} · Erros {errors}
 제외|Skip|跳过|略過|Ignorar

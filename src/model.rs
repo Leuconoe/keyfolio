@@ -74,6 +74,13 @@ pub struct Item {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub purchase_date: String,
     pub price: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disposal_price: Option<i64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub disposal_currency: String,
+    // 키보드 처분을 취소할 때 복구할 품목 ID와 수량. 현재 장착 목록과 분리한다.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub disposal_parts: Vec<(i64, i64)>,
     pub currency: String,
     #[serde(skip)]
     pub mounted: std::collections::BTreeMap<i64, i64>,
@@ -136,8 +143,79 @@ impl Item {
         }
     }
 
+    pub fn filter_spec(&self) -> &str {
+        let value = self.spec.trim();
+        let extra = |labels: &[&str]| {
+            self.extra.iter().find_map(|(key, v)| {
+                (labels.iter().any(|s| key.trim().eq_ignore_ascii_case(s)) && !v.trim().is_empty())
+                    .then_some(v.trim())
+            })
+        };
+        match self.category {
+            Category::Keyboard if value.is_empty() => {
+                extra(&["배열", "레이아웃", "layout"]).unwrap_or("")
+            }
+            Category::Keyboard => value,
+            Category::Switch => extra(&["타입", "스위치 타입", "type", "switch type"])
+                .unwrap_or_else(|| {
+                    let kind = value.split('/').next().unwrap_or("").trim();
+                    if kind.is_empty() {
+                        self.subgroup.trim()
+                    } else {
+                        kind
+                    }
+                }),
+            _ => "",
+        }
+    }
+
+    pub fn spec_keywords(&self) -> String {
+        let mut value = self.filter_spec().to_lowercase().replace([' ', '-'], "");
+        if value.is_empty() {
+            return value;
+        }
+        let category = match self.category {
+            Category::Keyboard => {
+                let number = value
+                    .trim_end_matches("keys")
+                    .trim_end_matches("key")
+                    .trim_end_matches('키');
+                if let Ok(n @ 1..=999) = number.parse::<u16>() {
+                    value.push_str(&format!(" {n}키 {n}keys"));
+                    match n {
+                        87 | 88 => value.push_str(" tkl"),
+                        104 | 105 => value.push_str(" fullsize"),
+                        _ => {}
+                    }
+                }
+                value.push_str(" 배열 layout");
+                "Keyboard"
+            }
+            Category::Switch => {
+                value.push_str(" 타입 type");
+                "Switch"
+            }
+            _ => return String::new(),
+        };
+        for line in include_str!("search_terms.txt").lines() {
+            let Some((cat, terms)) = line.split_once('|') else {
+                continue;
+            };
+            if cat == category && terms.split('|').any(|term| value.contains(term)) {
+                value.push(' ');
+                value.push_str(terms);
+            }
+        }
+        value
+    }
+
     pub fn matches(&self, query: &str) -> bool {
+        if query.trim().is_empty() {
+            return true;
+        }
+        let keywords = self.spec_keywords();
         let fields = [
+            keywords.as_str(),
             self.category.label(),
             &self.name,
             &self.maker,
@@ -185,11 +263,31 @@ impl Item {
         }
     }
 
+    pub fn disposed(&self) -> bool {
+        self.disposal_price.is_some()
+    }
+
+    pub fn disposal_code(&self) -> &str {
+        if self.disposal_currency.is_empty() {
+            &self.currency
+        } else {
+            &self.disposal_currency
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() {
             return Err("품목명을 입력해 주세요.".into());
         }
-        if !(1..=999999).contains(&self.quantity) {
+        let min = if matches!(
+            self.category,
+            Category::Switch | Category::Accessory | Category::Keycaps
+        ) {
+            0
+        } else {
+            1
+        };
+        if !(min..=999999).contains(&self.quantity) {
             return Err("보유 수량을 확인해 주세요.".into());
         }
         if self.category == Category::Keyboard && self.quantity != 1 {
@@ -217,6 +315,15 @@ impl Item {
         }
         if self.price.is_some_and(|v| v < 0) {
             return Err("구매 금액은 0원 이상이어야 합니다.".into());
+        }
+        if self.disposal_price.is_some_and(|v| v < 0) {
+            return Err("처분 금액은 0원 이상이어야 합니다.".into());
+        }
+        if self.disposed()
+            && (self.disposal_code().len() != 3
+                || !self.disposal_code().bytes().all(|c| c.is_ascii_uppercase()))
+        {
+            return Err("통화 코드는 USD처럼 영문 세 글자로 입력해 주세요.".into());
         }
         if self.currency.len() != 3 || !self.currency.bytes().all(|c| c.is_ascii_uppercase()) {
             return Err("통화 코드는 USD처럼 영문 세 글자로 입력해 주세요.".into());
@@ -256,8 +363,7 @@ pub fn parse_price(input: &str) -> Result<Option<i64>, String> {
         .ok_or_else(|| invalid.into())
 }
 
-pub fn money(amount: i128) -> String {
-    let digits = (amount / i128::from(SCALE)).to_string();
+pub fn group_digits(digits: &str) -> String {
     let mut result = String::new();
     for (i, c) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
@@ -265,6 +371,11 @@ pub fn money(amount: i128) -> String {
         }
         result.push(c);
     }
+    result
+}
+
+pub fn money(amount: i128) -> String {
+    let mut result = group_digits(&(amount / i128::from(SCALE)).to_string());
     let fraction = amount % i128::from(SCALE);
     if fraction > 0 {
         result.push_str(format!(".{fraction:04}").trim_end_matches('0'));

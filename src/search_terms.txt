@@ -1,0 +1,10 @@
+Keyboard|tkl|텐키리스|tenkeyless|80%
+Keyboard|풀배열|fullsize|100%
+Keyboard|앨리스|alice
+Keyboard|넘패드|숫자패드|numpad
+Keyboard|분할|스플릿|split
+Switch|리니어|리니얼|linear
+Switch|택타일|텍타일|넌클릭|tactile
+Switch|클리키|clicky
+Switch|저소음|silent
+Switch|마그네틱|자석축|magnetic

@@ -6,6 +6,9 @@ on:
 permissions:
   contents: read
 
+env:
+  KEYFOLIO_BUILD_NUMBER: ${{ github.run_number }}
+
 jobs:
   build:
     runs-on: windows-latest

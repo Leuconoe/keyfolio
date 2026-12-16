@@ -6,11 +6,15 @@ on:
       - docs/index.html
       - docs/site.*
       - docs/assets/**
+      - assets/Keyfolio-template.xlsx
       - web/**
       - src/schema.sql
       - src/options.rs
       - src/model.rs
+      - src/search_terms.txt
       - src/sheet_plan.rs
+      - src/share_format.rs
+      - src/snapshot.rs
       - src/sheet_photos.rs
       - src/xlsx.rs
       - src/xlsx/**

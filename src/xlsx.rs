@@ -51,7 +51,12 @@ pub(super) fn date(value: &Data) -> String {
     if text.len() == 8 && text.bytes().all(|b| b.is_ascii_digit()) {
         return format!("{}-{}-{}", &text[..4], &text[4..6], &text[6..]);
     }
-    if let Ok(dt) = text.parse::<jiff::civil::DateTime>() {
+    // 일부 편집기는 날짜 셀을 UTC 자정으로 기록한다. 구매일은 현지 시각으로 변환하지 않는다.
+    let timestamp = text
+        .strip_suffix('Z')
+        .filter(|s| s.contains('T'))
+        .unwrap_or(text);
+    if let Ok(dt) = timestamp.parse::<jiff::civil::DateTime>() {
         return dt.date().to_string();
     }
     let mut parts = text
@@ -274,6 +279,10 @@ fn standard(book: &mut Book<'_>) -> Result<Plan, String> {
                 item.currency = r.text("통화").to_ascii_uppercase();
             }
             item.price = parse_price(&r.text("총 구매가"))?;
+            item.disposal_price = parse_price(&r.text("처분 금액"))?;
+            if item.disposed() {
+                item.disposal_currency = r.text("처분 통화").to_ascii_uppercase();
+            }
             item.seller = r.text("구매처");
             item.location = r.text("보관 위치");
             item.notes = r.cell("메모").to_string();
@@ -378,7 +387,7 @@ fn standard(book: &mut Book<'_>) -> Result<Plan, String> {
     Ok(plan)
 }
 
-fn validate(plan: &mut Plan) {
+pub(crate) fn validate(plan: &mut Plan) {
     let mut items = HashMap::new();
     for row in &plan.rows {
         if row.key.is_empty() || items.insert(&row.key, &row.item).is_some() {
@@ -408,6 +417,8 @@ fn validate(plan: &mut Plan) {
                 _ => false,
             };
             if row.item.category != Category::Keyboard
+                || row.item.disposed()
+                || part.disposed()
                 || !allowed
                 || !(1..=999999).contains(count)
                 || !seen.insert(key)
@@ -449,6 +460,10 @@ mod tests {
             assert_eq!(date(&Data::String(text.into())), "2025-01-02");
         }
         assert_eq!(date(&Data::Empty), "");
+        assert_eq!(
+            date(&Data::DateTimeIso("2026-03-15T00:00:00.000Z".into())),
+            "2026-03-15"
+        );
         assert_eq!(date(&Data::String("잘못된 날짜".into())), "잘못된 날짜");
     }
 

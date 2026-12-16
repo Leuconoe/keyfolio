@@ -73,7 +73,8 @@ function info(source) {
       throw new Error('구매일자를 확인해 주세요.');
     }
   }
-  if (!validCount(item.quantity) || (item.category === 'Keyboard' && item.quantity !== 1)) {
+  const empty = item.quantity===0 && ['Switch','Accessory','Keycaps'].includes(item.category)
+  if ((!empty && !validCount(item.quantity)) || (item.category === 'Keyboard' && item.quantity !== 1)) {
     throw new Error('보유 수량을 확인하세요. 키보드는 한 대씩 등록합니다.');
   }
   if (item.price !== null && (!Number.isSafeInteger(item.price) || item.price < 0)) {
@@ -81,6 +82,21 @@ function info(source) {
   }
   if (item.currency.length !== 3 || !/^[A-Z]{3}$/.test(item.currency)) {
     throw new Error('통화 코드는 USD처럼 영문 세 글자로 입력하세요.');
+  }
+  if (source.disposal_price != null) {
+    if (!Number.isSafeInteger(source.disposal_price) || source.disposal_price<0) throw new Error('처분 금액을 확인하세요.')
+    item.disposal_price=source.disposal_price
+    item.disposal_currency=source.disposal_currency || item.currency
+    if (typeof item.disposal_currency!=='string' || !/^[A-Z]{3}$/.test(item.disposal_currency)) throw new Error('처분 통화를 확인하세요.')
+    if (source.disposal_parts != null) {
+      const ids=new Set()
+      if (item.category!=='Keyboard' || !Array.isArray(source.disposal_parts)) throw new Error(invalid)
+      for (const pair of source.disposal_parts) {
+        if (!Array.isArray(pair) || pair.length!==2 || !validId(pair[0]) || !validCount(pair[1]) || ids.has(pair[0])) throw new Error(invalid)
+        ids.add(pair[0])
+      }
+      item.disposal_parts=source.disposal_parts
+    }
   }
   return item;
 }
@@ -109,6 +125,13 @@ function inventory(db) {
     items.get(caps).cap_links.push(board);
   }
   for (const item of items.values()) {
+    if (item.disposal_price!=null && (Object.keys(item.mounted).length || item.cap_links.length)) {
+      throw new Error('장착 중인 부품은 먼저 키보드에서 분리해 주세요.')
+    }
+    for (const [part,n] of item.disposal_parts ?? []) {
+      const kind=items.get(part)?.category
+      if (!['Switch','Accessory','Keycaps'].includes(kind) || (kind==='Keycaps' && n!==1)) throw new Error(invalid)
+    }
     if (item.category === 'Keyboard') continue;
     const used = Object.values(item.mounted).reduce((a, b) => a + b, item.cap_links.length);
     if (used > item.quantity) throw new Error(`${item.name}의 장착 수량이 보유 수량을 초과했습니다.`);
@@ -165,17 +188,40 @@ function record(db, items, id) {
     [id, fields.join(' · ')]);
 }
 
+function changeStock(db,before,pairs,sign) {
+  for (const [key,n] of pairs) {
+    const part=before.get(key)
+    if (!part || part.disposal_price!=null) throw new Error('처분된 부품의 상태를 먼저 확인해 주세요.')
+    const updated=info({...part,quantity:part.quantity+sign*n})
+    db.run('UPDATE items SET info=? WHERE id=?',[JSON.stringify(updated),key])
+  }
+}
+
 function saveItem(db, source, photos) {
-  const item = info(source);
+  const item = info({...source,disposal_parts:undefined});
   const board = item.category === 'Keyboard';
   const before = inventory(db);
   let id = source.id;
   const old = before.get(id);
+  const starting = board && old?.disposal_price==null && item.disposal_price!=null
+  if (board && old?.disposal_price!=null) {
+    if (source.cap_links?.length || Object.keys(source.mounted??{}).length) throw new Error('처분을 취소한 뒤 장착할 수 있습니다.')
+    const pairs=old.disposal_parts ?? []
+    if (item.disposal_price!=null) item.disposal_parts=pairs
+    else {
+      changeStock(db,before,pairs,1)
+      source={...source,mounted:{},cap_links:[]}
+      for (const [part,n] of pairs) {
+        if (before.get(part).category==='Keycaps') source.cap_links.push(part)
+        else source.mounted[part]=n
+      }
+    }
+  }
   if (id != null && old?.category !== item.category) throw new Error('저장한 품목의 분류는 변경할 수 없습니다.');
   const affected = old ? (board ? [id] : [...old.cap_links, ...Object.keys(old.mounted).map(Number)]) : [];
   for (const b of affected) record(db, before, b);
   if (photos?.some(p => !(p instanceof Uint8Array) || !p.length)) throw new Error('사진을 확인하세요.');
-  const json = JSON.stringify(item);
+  const json = JSON.stringify(starting ? {...item,disposal_price:null} : item);
   if (old) db.run('UPDATE items SET info=? WHERE id=?', [json, id]);
   else {
     db.run('INSERT INTO items(info) VALUES(?)', [json]);
@@ -205,6 +251,16 @@ function saveItem(db, source, photos) {
       }
       db.run('INSERT INTO mounts VALUES (?,?,?)', [id, Number(part), qty]);
     }
+  }
+  if (starting) {
+    const linked=inventory(db)
+    record(db,linked,id)
+    const current=linked.get(id)
+    item.disposal_parts=[...Object.entries(current.mounted).map(([part,n])=>[+part,n]),...current.cap_links.map(part=>[part,1])]
+    changeStock(db,before,item.disposal_parts,-1)
+    db.run('DELETE FROM mounts WHERE board=?',[id])
+    db.run('DELETE FROM keycap_links WHERE board=?',[id])
+    db.run('UPDATE items SET info=? WHERE id=?',[JSON.stringify(item),id])
   }
   const after = inventory(db);
   for (const b of affected) record(db, after, b);
@@ -316,7 +372,11 @@ export async function openCollection(SQL, schema) {
     save: (item, photos) => commit(next => saveItem(next, item, photos)),
     importSheet: (plan, includeDuplicates = false) => commit(next => importSheet(next, plan, includeDuplicates)),
     remove: id => commit(next => {
-      const item = inventory(next).get(id);
+      const all = inventory(next)
+      if ([...all.values()].some(i=>i.disposal_parts?.some(([part])=>part===id))) {
+        throw new Error('처분 취소에 필요한 부품은 삭제할 수 없습니다.')
+      }
+      const item = all.get(id);
       if (!item) throw new Error('이미 삭제된 품목입니다.');
       if (Object.keys(item.mounted).length || item.cap_links.length) {
         throw new Error('키보드에서 연결된 키캡과 부품을 해제하고 저장한 뒤 삭제하세요.');

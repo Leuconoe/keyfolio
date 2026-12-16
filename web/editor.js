@@ -1,11 +1,12 @@
 import { categories, escapeHTML as esc, money } from './shared.js'
+import { filterSpec, specKeywords } from './search.js'
 import { mounts, tuning, plates } from './options.js'
 
 const fields = {
   Keyboard: ['배열', '하우징'],
   Switch: ['타입 / 윤활', '작동압 (gf)'],
   Keycaps: ['프로파일', '재질'],
-  Artisan: ['조형 (Sculpt)', '컬러웨이'],
+  Artisan: ['디자인 이름', '색상 조합'],
   Accessory: ['종류', '규격 / 색상'],
 }
 const modes = ['유선', '2.4G 동글', '블루투스']
@@ -14,11 +15,39 @@ const currencies = ['KRW', 'USD', 'CNY', 'JPY', 'EUR', 'GBP', 'TWD', 'HKD']
 function priceUnits(text) {
   if (!text) return null
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,4})?$/.test(text))
-    throw new Error('구매 금액은 0 이상, 소수점 아래 네 자리까지 입력해 주세요.')
+    throw new Error('금액은 0 이상, 소수점 아래 네 자리까지 입력해 주세요.')
   const [whole, fraction = ''] = text.replaceAll(',', '').split('.')
   const amount = Number(whole + fraction.padEnd(4, '0'))
-  if (!Number.isSafeInteger(amount)) throw new Error('구매 금액이 너무 큽니다.')
+  if (!Number.isSafeInteger(amount)) throw new Error('금액이 너무 큽니다.')
   return amount
+}
+
+function wirePrice(input) {
+  let grouped = false
+  input.onbeforeinput = () => {
+    grouped = input.value.includes(',') && /^\d{1,3}(?:,\d{3})+(?:\.\d{0,4})?$/.test(input.value)
+  }
+  input.oninput = event => {
+    if (event.isComposing) return
+    const raw = input.value
+    const text = raw.trim()
+    // 잘못된 쉼표가 포함된 금액을 붙여넣으면 저장 시 기존 검증 오류를 표시한다.
+    const regroup = grouped && !event.data?.includes(',') &&
+      !(event.inputType === 'insertFromPaste' && event.data == null)
+    const [whole] = text.split('.')
+    const digits = whole.replaceAll(',', '')
+    const suffix = text.slice(whole.length)
+    try { priceUnits(regroup ? digits + suffix : text) } catch { return }
+    const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + suffix
+    if (raw === formatted) return
+    const count = raw.slice(0, input.selectionStart).replace(/[^\d.]/g, '').length
+    let caret = 0
+    for (let n = 0; n < count && caret < formatted.length; caret++) {
+      if (formatted[caret] !== ',') n++
+    }
+    input.value = formatted
+    input.setSelectionRange(caret, caret)
+  }
 }
 
 const keylabFields = {
@@ -76,7 +105,8 @@ async function compress(file) {
 }
 
 function partList(items, item) {
-  const parts = items.filter(x => ['Switch', 'Accessory', 'Keycaps'].includes(x.category))
+  if (item.disposal_price!=null) return '<p>처분을 취소한 뒤 장착할 수 있습니다.</p>'
+  const parts = items.filter(x => x.disposal_price==null && x.quantity>0 && ['Switch', 'Accessory', 'Keycaps'].includes(x.category))
   if (!parts.length) return '<p class="muted">스위치, 키캡 세트, 액세서리를 먼저 등록하면 여기에서 연결할 수 있습니다.</p>'
   const rows = parts.map(part => {
     const caps = part.category === 'Keycaps'
@@ -85,20 +115,20 @@ function partList(items, item) {
     const used = caps ? part.cap_links.length : Object.values(part.mounted).reduce((n, v) => n + v, 0)
     const max = part.quantity - used + (caps ? Number(!!linked) : qty)
     const name = esc([part.maker, part.name].filter(Boolean).join(' '))
-    return `<div class="part">
+    return `<div class="part" data-search="${esc(specKeywords(part))}">
       <label class="check"><input type="checkbox" name="${caps ? 'caps' : 'part'}" value="${part.id}"
         ${part.category === 'Switch' ? 'data-switch' : ''}
         ${linked ? 'checked' : ''} ${max < 1 ? 'disabled' : ''}>
-        <span>${name} <small class="muted">${categories[part.category]} · #${part.id} · 최대 ${max}개</small></span>
+        <span>${name} <small class="muted">${categories[part.category]} ${esc(filterSpec(part))} · #${part.id} · 최대 ${max}개</small></span>
       </label>
       ${caps ? '' : `<input aria-label="${name} 장착 수량" type="number" name="qty-${part.id}" min="1" max="${max}" value="${qty || 1}" required ${linked ? '' : 'disabled'}>`}
     </div>`
   })
-  return `<input type="search" name="filter" aria-label="부품 검색" placeholder="이름, 제조사, 분류로 부품 검색">
+  return `<input type="search" name="filter" aria-label="부품 검색" placeholder="이름, 제조사, 타입으로 부품 검색">
     ${rows.join('')}<p class="muted" id="no-parts" hidden>검색 결과가 없습니다.</p>`
 }
 
-function formBody(category, data, items, groups) {
+function formBody(category, data, items) {
   const board = category === 'Keyboard'
   const sw = category === 'Switch'
   const same = items.filter(x => x.category === category)
@@ -106,9 +136,10 @@ function formBody(category, data, items, groups) {
   function field(key, label, choices = [], attributes = '') {
     const options = [...new Set([...choices, ...same.map(x => x[key])].filter(Boolean))]
     const list = options.length ? `list="options-${key}"` : ''
-    const value = key === 'price' && data.price != null ? money(data.price) : data[key] ?? ''
+    const amount = key==='price' || key==='disposal_price'
+    const value = amount && data[key]!=null ? money(data[key]) : data[key] ?? (key==='disposal_currency' ? data.currency : '')
     return `<label>${label}<input name="${key}" value="${esc(String(value))}" ${list} ${attributes}>
-      <datalist id="options-${key}">${options.map(v => `<option value="${esc(String(key === 'price' ? money(v) : v))}"></option>`).join('')}</datalist>
+      <datalist id="options-${key}">${options.map(v => `<option value="${esc(String(amount ? money(v) : v))}"></option>`).join('')}</datalist>
     </label>`
   }
   return `<div class="fields">
@@ -116,17 +147,26 @@ function formBody(category, data, items, groups) {
       ${Object.entries(categories).map(([key, name]) =>
         `<option value="${key}" ${key === category ? 'selected' : ''}>${name}</option>`).join('')}
     </select></label>
-    ${field('subgroup', '하위 카테고리', groups, 'placeholder="직접 입력하거나 선택"')}
+    <div class="subgroup">
+      <label for="subgroup">하위 카테고리</label>
+      <input id="subgroup" name="subgroup" value="${esc(data.subgroup ?? '')}" placeholder="직접 입력하거나 선택">
+    </div>
     ${field('name', '품목명 *', [], 'required autofocus')}
-    ${field('maker', category === 'Artisan' ? '작가' : '제조사')}
-    ${!board ? field('quantity', '보유 수량', [], 'type="number" min="1" max="999999" required') :
+    ${field('maker', category === 'Artisan' ? '제작자' : '제조사')}
+    ${category === 'Keycaps' ? `<details class="sets" ${data.quantity > 1 ? 'open' : ''}>
+      <summary>보유 수량 <span>${Number(data.quantity)}세트</span></summary>
+      ${field('quantity','세트 수', [], 'type="number" min="0" max="999999" required')}
+    </details>` : !board ? field('quantity', '보유 수량', [], `type="number" min="${category==='Artisan'?1:0}" max="999999" required`) :
       '<label class="check wide"><input type="checkbox" name="custom" ' + (data.custom ? 'checked' : '') + '>커스텀 키보드</label>'}
     ${field('location', category === 'Artisan' ? '보관함 / 장착 위치' : '보관 위치')}
   </div>
   <h3>사진</h3>
   <div class="photos"></div>
-  <input type="file" name="files" aria-label="사진 선택" accept="image/jpeg,image/png,image/webp" multiple>
-  <p class="muted">여러 장을 선택하거나 복사한 이미지를 붙여넣을 수 있습니다.</p>
+  <label class="photo-add">
+    <input type="file" name="files" aria-label="사진 선택" accept="image/jpeg,image/png,image/webp" multiple>
+    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8M3 17l5-5 4 4 4-4 5 5M19 2v6m-3-3h6"/><circle cx="9" cy="8" r="1.4"/></svg>
+    <span><strong>사진 추가</strong><small>여러 장을 선택하거나 여기로 끌어 놓으세요. 이미지 붙여넣기도 가능합니다.</small></span>
+  </label>
   ${sw ? `<details open><summary>KeyLab DB 자동 입력</summary>
     <p><a href="https://www.keylabdb.com/en/switches" target="_blank" rel="noopener noreferrer">KeyLab DB 열기 ↗</a></p>
     <p>영문 상세 페이지의 본문 전체를 복사한 뒤 붙여넣으세요.</p>
@@ -168,8 +208,68 @@ function formBody(category, data, items, groups) {
     ${field('currency', '통화', currencies, 'required maxlength="3" pattern="[a-zA-Z]{3}" title="영문 세 글자"')}
     ${field('seller', '구매처')}
     <label>구매일자<input type="date" name="purchase_date" value="${esc(data.purchase_date)}" min="0001-01-01" max="9999-12-31"></label>
+    ${field('disposal_price','처분 금액',[],'inputmode="decimal" placeholder="입력하면 처분중으로 표시"')}
+    ${field('disposal_currency','처분 통화',currencies,'maxlength="3" pattern="[a-zA-Z]{3}" title="영문 세 글자"')}
     <label class="wide">메모<textarea name="notes" rows="3">${esc(data.notes ?? '')}</textarea></label>
   </div>`
+}
+
+function wireSubgroup(form, choices) {
+  const input = form.elements.subgroup
+  const box = input.parentElement
+  if (!choices.length) {
+    input.placeholder = '새 하위 카테고리 입력'
+    return
+  }
+  box.insertAdjacentHTML('beforeend', `
+    <button type="button" aria-label="하위 카테고리 목록" aria-controls="sub-options" aria-expanded="false">⌄</button>
+    <div id="sub-options" role="listbox" aria-label="하위 카테고리" hidden></div>`)
+  const toggle = box.querySelector('button')
+  const menu = box.querySelector('[role=listbox]')
+  input.setAttribute('role','combobox')
+  input.setAttribute('aria-controls',menu.id)
+  input.setAttribute('aria-autocomplete','list')
+  let active = -1
+  function show(open, search = '') {
+    active = -1
+    input.removeAttribute('aria-activedescendant')
+    const options = open ? choices.filter(s => s.toLowerCase().includes(search.trim().toLowerCase())) : []
+    menu.innerHTML = options.map((s,i) => `<div role="option" id="sub-${i}">${esc(s)}</div>`).join('')
+    menu.hidden = !options.length
+    for (const el of [input,toggle]) el.setAttribute('aria-expanded',String(!menu.hidden))
+    if (!menu.hidden) menu.scrollIntoView({block:'nearest'})
+  }
+  function pick(option) {
+    input.value = option.textContent
+    input.focus()
+    show(false)
+  }
+  show(false)
+  toggle.onmousedown = e => e.preventDefault()
+  toggle.onclick = () => { input.focus(); show(menu.hidden) }
+  input.onclick = () => show(true)
+  input.oninput = () => show(true,input.value)
+  menu.onmousedown = e => e.preventDefault()
+  menu.onclick = e => { if (e.target.matches('[role=option]')) pick(e.target) }
+  box.onfocusout = e => { if (!box.contains(e.relatedTarget)) show(false) }
+  input.onkeydown = e => {
+    if (e.isComposing) return
+    if (e.key === 'Escape' && !menu.hidden) {
+      e.preventDefault()
+      show(false)
+    } else if (e.key === 'Enter' && active >= 0) {
+      e.preventDefault()
+      pick(menu.children[active])
+    } else if (['ArrowDown','ArrowUp'].includes(e.key)) {
+      e.preventDefault()
+      if (menu.hidden) show(true)
+      const count = menu.children.length
+      active = e.key === 'ArrowDown' ? (active+1)%count : (active <= 0 ? count : active)-1
+      for (const option of menu.children) option.setAttribute('aria-selected',String(option === menu.children[active]))
+      input.setAttribute('aria-activedescendant',menu.children[active].id)
+      menu.children[active].scrollIntoView({block:'nearest'})
+    }
+  }
 }
 
 function wireBoard(form) {
@@ -209,7 +309,10 @@ function wireBoard(form) {
   el.filter.oninput = () => {
     const query = el.filter.value.trim().toLowerCase()
     const parts = all('.part')
-    for (const row of parts) row.hidden = !row.textContent.toLowerCase().includes(query)
+    for (const row of parts) {
+      const words = row.textContent.toLowerCase()+' '+row.dataset.search
+      row.hidden = !query.split(/\s+/).every(term=>words.includes(term))
+    }
     form.querySelector('#no-parts').hidden = parts.some(row => !row.hidden)
   }
 }
@@ -229,11 +332,13 @@ function readData(form, data) {
   const text = name => form.elements[name].value.trim()
   const next = { ...data }
   for (const input of form.querySelectorAll('input[type=text],input:not([type]),textarea')) {
-    if (!input.name || ['keylab', 'price'].includes(input.name)) continue
+    if (!input.name || ['keylab', 'price', 'disposal_price'].includes(input.name)) continue
     next[input.name] = input.disabled ? '' : input.value.trim()
   }
   next.currency = text('currency').toUpperCase()
   next.price = priceUnits(text('price'))
+  next.disposal_price = priceUnits(text('disposal_price'))
+  next.disposal_currency = text('disposal_currency').toUpperCase() || next.currency
   next.purchase_date = text('purchase_date')
   next.quantity = data.category === 'Keyboard' ? 1 : Number(text('quantity'))
   next.extra = Array.from(form.querySelectorAll('.extra'), row =>
@@ -284,6 +389,24 @@ function wireKeylab(form) {
     event.stopPropagation()
     fill(parsed)
   }
+}
+
+function confirmDisposal(old,draft,items) {
+  const selling=draft.disposal_price!=null
+  if (selling === (old?.disposal_price!=null)) return true
+  const pairs = selling ? [
+    ...Object.entries(draft.mounted??{}).map(([key,n])=>[+key,-n]),
+    ...(draft.cap_links??[]).map(key=>[key,-1]),
+  ] : old.disposal_parts??[]
+  if (pairs.length && draft.category!=='Keyboard') throw new Error('장착 중인 부품은 먼저 키보드에서 분리해 주세요.')
+  const lines = [draft.name, selling ? '처분중 · '+money(draft.disposal_price)+' '+draft.disposal_currency : '보유중']
+  if (pairs.length) lines.push(selling ? '장착 연결을 해제하고 아래 수량으로 재고를 변경합니다.' : '처분 전 재고와 장착 연결을 복구합니다.')
+  for (const [id,n] of pairs) {
+    const part=items.find(i=>i.id===id)
+    if (!part || part.disposal_price!=null) throw new Error('처분된 부품의 상태를 먼저 확인해 주세요.')
+    lines.push(`${part.name} (#${id})  ${part.quantity} → ${part.quantity+n}`)
+  }
+  return window.confirm([...lines,'저장할까요?'].join('\n'))
 }
 
 export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
@@ -379,14 +502,30 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
   }
   function render() {
     section.onpaste = null
-    section.innerHTML = formBody(data.category, data, items, db.groups(data.category))
+    section.innerHTML = formBody(data.category, data, items)
     section.scrollTop = 0
     error.textContent = ''
     for (const [key, value] of data.extra ?? []) addField(form, key, value)
     section.querySelector('#add-field').onclick = () => addField(form).focus()
     if (data.category === 'Keyboard') wireBoard(form)
     if (data.category === 'Switch') wireKeylab(form)
+    wireSubgroup(form, [...new Set([...db.groups(data.category),
+      ...items.filter(i => i.category === data.category).map(i => i.subgroup)].filter(Boolean))])
+    if (data.category === 'Keycaps') {
+      el.quantity.oninput = () => { section.querySelector('.sets span').textContent = el.quantity.value + '세트' }
+      el.quantity.oninvalid = () => { section.querySelector('.sets').open = true }
+    }
+    wirePrice(el.price)
+    wirePrice(el.disposal_price)
     showPhotos()
+    const drop = section.querySelector('.photo-add')
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('dragging') }
+    drop.ondragleave = () => drop.classList.remove('dragging')
+    drop.ondrop = e => {
+      e.preventDefault()
+      drop.classList.remove('dragging')
+      addPhotos(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')))
+    }
     el.files.onchange = () => {
       addPhotos(Array.from(el.files.files))
       el.files.value = ''
@@ -394,9 +533,11 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
     el.category.onchange = () => {
       data = { category: el.category.value, quantity: el.quantity?.value || 1 }
       for (const key of ['name', 'maker', 'location', 'seller', 'currency', 'notes', 'purchase_date']) data[key] = el[key].value
-      const price = el.price.value
+      const price = el.price.value, disposal = el.disposal_price.value
+      data.disposal_currency=el.disposal_currency.value
       render()
       el.price.value = price
+      el.disposal_price.value = disposal
       el.name.focus()
     }
   }
@@ -407,6 +548,7 @@ export function edit({ dialog, db, items, item, category, onSaved, onCancel }) {
     try {
       const draft = readData(form, data)
       error.textContent = ''
+      if (!confirmDisposal(item,draft,items)) return
       pending(true)
       id = await db.save(draft, photos)
     } catch (e) {

@@ -13,14 +13,18 @@ mod prebuilt;
 mod report;
 mod settings;
 mod setup;
+mod share;
+mod share_format;
 mod sheet_import;
 mod sheet_photos;
 mod sheet_plan;
+mod snapshot;
 mod store;
 mod switch_import;
 #[cfg(test)]
 mod tests;
 mod transfer;
+mod update;
 mod views;
 mod xlsx;
 
@@ -38,7 +42,21 @@ enum Page {
     Purchases,
 }
 
+fn purchase_totals<'a>(items: &[&'a Item]) -> BTreeMap<&'a str, i128> {
+    let mut totals = BTreeMap::new();
+    for item in items {
+        if let Some(price) = item.price {
+            let total = totals.entry(item.currency.as_str()).or_default();
+            if !item.disposed() {
+                *total += i128::from(price);
+            }
+        }
+    }
+    totals
+}
+
 struct App {
+    restart: std::sync::mpsc::Sender<update::Staged>,
     settings: settings::Settings,
     pref: settings::Preferences,
     art: Art,
@@ -50,16 +68,24 @@ struct App {
     photos: HashMap<i64, Option<TextureHandle>>,
     query: String,
     subgroup: String,
+    spec_filter: String,
+    disposal_filter: Option<bool>,
     focus: bool,
     error: String,
 }
 impl App {
-    fn new(ctx: &Context) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+    fn new(
+        ctx: &Context,
+        restart: std::sync::mpsc::Sender<update::Staged>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let mut store = Store::open().map_err(|e| e.to_string())?;
         let pref = settings::Preferences::load(&store);
         pref.language.activate();
         home::theme(ctx);
         let mut settings = settings::Settings::default();
+        if pref.check_updates {
+            settings.updater.check(ctx);
+        }
         if !pref.tutorial_seen {
             settings.start_tutorial(&pref);
         }
@@ -87,6 +113,7 @@ impl App {
             }
         }
         Ok(Self {
+            restart,
             settings,
             art: Art::load(ctx)?,
             items: store.load().map_err(|e| e.to_string())?,
@@ -102,6 +129,8 @@ impl App {
             photos: HashMap::new(),
             query: String::new(),
             subgroup: String::new(),
+            spec_filter: String::new(),
+            disposal_filter: None,
             focus: false,
             error,
         })
@@ -129,6 +158,8 @@ impl App {
             return;
         }
         self.subgroup.clear();
+        self.spec_filter.clear();
+        self.disposal_filter = None;
         self.query.clear();
         self.focus = matches!(action, Action::Search);
         match action {
@@ -167,7 +198,7 @@ impl App {
                     ui,
                     TextEdit::singleline(&mut self.query)
                         .desired_width(245.)
-                        .hint_text(tr("이름, 제조사, 보관 위치 검색"))
+                        .hint_text(tr("이름, 제조사, 배열, 타입 검색"))
                         .margin(Margin::symmetric(10, 8)),
                 );
                 if self.focus {
@@ -177,6 +208,12 @@ impl App {
             });
         });
         ui.add_space(10.);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("보유 상태"));
+            ui.selectable_value(&mut self.disposal_filter, None, tr("전체"));
+            ui.selectable_value(&mut self.disposal_filter, Some(false), tr("보유중"));
+            ui.selectable_value(&mut self.disposal_filter, Some(true), tr("처분중"));
+        });
         if !purchases {
             ui.horizontal_wrapped(|ui| {
                 for value in std::iter::once(None).chain(Category::ALL.map(Some)) {
@@ -186,9 +223,53 @@ impl App {
                     {
                         self.page = Page::List(value);
                         self.subgroup.clear();
+                        self.spec_filter.clear();
                     }
                 }
             });
+            if let Some(c @ (Category::Keyboard | Category::Switch)) = cat {
+                let choices: BTreeMap<_, _> = self
+                    .items
+                    .iter()
+                    .filter(|i| i.category == c)
+                    .map(|i| (i.filter_spec(), i))
+                    .filter(|(s, _)| !s.is_empty())
+                    .collect();
+                if !choices.contains_key(self.spec_filter.as_str()) {
+                    self.spec_filter.clear();
+                }
+                if !choices.is_empty() {
+                    let all = tr(if c == Category::Keyboard {
+                        "모든 배열"
+                    } else {
+                        "모든 스위치 타입"
+                    });
+                    ComboBox::from_id_salt(("spec-filter", c as u8))
+                        .width(200.)
+                        .truncate()
+                        .selected_text(if self.spec_filter.is_empty() {
+                            all
+                        } else {
+                            self.spec_filter.as_str()
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.spec_filter, String::new(), all);
+                            let q = editor::filter_box(ui);
+                            for (option, item) in choices {
+                                if q.is_empty()
+                                    || item.spec_keywords().contains(&q)
+                                    || option.to_lowercase().contains(&q)
+                                {
+                                    ui.selectable_value(
+                                        &mut self.spec_filter,
+                                        option.to_owned(),
+                                        option,
+                                    );
+                                }
+                            }
+                        });
+                }
+            }
             if let Some(cat) = cat
                 && self.groups.iter().any(|(c, _)| *c == cat)
             {
@@ -207,8 +288,15 @@ impl App {
             .iter()
             .filter(|i| {
                 cat.is_none_or(|c| i.category == c)
-                    && (!purchases || i.price.is_some() || !i.purchase_date.is_empty())
+                    && self
+                        .disposal_filter
+                        .is_none_or(|state| state == i.disposed())
+                    && (!purchases
+                        || i.price.is_some()
+                        || i.disposed()
+                        || !i.purchase_date.is_empty())
                     && (self.subgroup.is_empty() || self.subgroup == i.subgroup)
+                    && (self.spec_filter.is_empty() || self.spec_filter == i.filter_spec())
                     && (i.matches(&self.query)
                         || tr(i.category.label()).to_lowercase().contains(&query)
                         || i.cap_links.iter().any(|id| index[id].matches(&self.query))
@@ -224,13 +312,11 @@ impl App {
             filtered.sort_by(|a, b| b.purchase_date.cmp(&a.purchase_date));
         }
         if purchases && !self.pref.hide_purchase_totals {
-            let mut totals = BTreeMap::<&str, i128>::new();
-            for item in &filtered {
-                if let Some(price) = item.price {
-                    *totals.entry(&item.currency).or_default() += i128::from(price);
-                }
-            }
+            let totals = purchase_totals(&filtered);
             ui.horizontal_wrapped(|ui| {
+                if !totals.is_empty() {
+                    ui.label(tr("보유 품목 구매가 합계"));
+                }
                 for (code, total) in totals {
                     ui.label(
                         RichText::new(format!("{code} {}   ", money(total)))
@@ -251,17 +337,23 @@ impl App {
                 let (rect, _) = ui.allocate_exact_size(vec2(160., 144.), Sense::hover());
                 self.art
                     .icon(ui.painter(), cat.unwrap_or_default(), rect.center(), 160.);
-                ui.heading(if !self.query.is_empty() || !self.subgroup.is_empty() {
+                let filtering = !self.query.is_empty()
+                    || !self.subgroup.is_empty()
+                    || !self.spec_filter.is_empty()
+                    || self.disposal_filter.is_some();
+                ui.heading(if filtering {
                     tr("검색 결과가 없습니다")
                 } else if purchases {
-                    tr("구매일자나 구매가를 입력한 품목이 없습니다")
+                    tr("구매 또는 처분 내역이 없습니다")
                 } else {
                     tr("아직 등록된 소장품이 없습니다")
                 });
-                if !self.query.is_empty() || !self.subgroup.is_empty() {
+                if filtering {
                     if ui.button(tr("필터 초기화")).clicked() {
+                        self.disposal_filter = None;
                         self.query.clear();
                         self.subgroup.clear();
+                        self.spec_filter.clear();
                     }
                 } else if ui.add(editor::primary(tr("+ 소장품 등록"))).clicked() {
                     self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
@@ -320,6 +412,9 @@ impl App {
                                             selected = Some(views::Open::View(item.clone()));
                                         }
                                         ui.colored_label(VIOLET, tr(item.category.label()));
+                                        if item.disposed() {
+                                            ui.colored_label(Color32::DARK_RED, tr("처분중"));
+                                        }
                                         if !item.subgroup.is_empty() {
                                             ui.colored_label(VIOLET, &item.subgroup);
                                         }
@@ -397,6 +492,14 @@ impl App {
                                     }
                                     if ui.button(tr("보기")).clicked() {
                                         selected = Some(views::Open::View(item.clone()));
+                                    }
+                                    if let Some(price) = item.disposal_price {
+                                        ui.label(format!(
+                                            "{} {} {}",
+                                            tr("처분 금액"),
+                                            item.disposal_code(),
+                                            money(price.into())
+                                        ));
                                     }
                                     if let Some(price) = item.price {
                                         ui.label(format!(
@@ -500,9 +603,11 @@ impl App {
                 if !matches!(result, Outcome::Cancel) {
                     self.reload();
                     if id.is_none() {
+                        self.disposal_filter = None;
                         self.page = Page::List(Some(cat));
                         self.query.clear();
                         self.subgroup.clear();
+                        self.spec_filter.clear();
                     }
                 }
             }
@@ -524,6 +629,14 @@ impl App {
             && let Err(e) = self.pref.save(&self.store)
         {
             self.error = e;
+        }
+        if let Some(staged) = self
+            .settings
+            .updater
+            .tick(&ctx, !self.settings.open && self.editor.is_none())
+        {
+            let _ = self.restart.send(staged);
+            ctx.send_viewport_cmd(ViewportCommand::Close);
         }
     }
 
@@ -567,11 +680,12 @@ fn main() -> eframe::Result {
             .with_min_inner_size([860., 600.]),
         ..Default::default()
     };
+    let (restart, pending) = std::sync::mpsc::channel();
     eframe::run_native(
         "Keyfolio",
         options,
-        Box::new(|cc| {
-            let app = App::new(&cc.egui_ctx).inspect_err(|e| {
+        Box::new(move |cc| {
+            let app = App::new(&cc.egui_ctx, restart).inspect_err(|e| {
                 rfd::MessageDialog::new()
                     .set_title("Keyfolio")
                     .set_level(rfd::MessageLevel::Error)
@@ -580,5 +694,9 @@ fn main() -> eframe::Result {
             })?;
             Ok(Box::new(app))
         }),
-    )
+    )?;
+    if let Ok(staged) = pending.try_recv() {
+        staged.restart();
+    }
+    Ok(())
 }

@@ -26,7 +26,7 @@
       <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
       <span>검색</span><kbd>Ctrl + K</kbd>
     </button>
-    <button type="button" id="storage" title="설정 및 데이터 관리" aria-label="설정 및 데이터 관리">
+    <button type="button" id="storage" title="설정" aria-label="설정">
       <svg viewBox="0 0 24 24"><path d="M2 5h10m6 0h4M2 12h4m6 0h10M2 19h10m6 0h4"/><circle cx="15" cy="5" r="3"/><circle cx="9" cy="12" r="3"/><circle cx="15" cy="19" r="3"/></svg>
       <span>설정</span>
     </button>
@@ -58,7 +58,11 @@
         <h2></h2><button class="button primary" data-add>＋ 소장품 등록</button>
       </div>
       <div class="row tools">
-        <input id="search" type="search" placeholder="이름, 제조사, 장착 부품 검색" aria-label="소장품 검색">
+        <input id="search" type="search" placeholder="이름, 제조사, 배열, 타입 검색" aria-label="소장품 검색">
+        <select id="disposal" aria-label="보유 상태">
+          <option value="">전체 상태</option><option value="owned">보유중</option><option value="selling">처분중</option>
+        </select>
+        <select id="spec-filter" hidden aria-label="배열 또는 스위치 타입"></select>
         <select id="group" aria-label="하위 카테고리"></select>
         <select id="view" aria-label="보기 방식">
           <option value="thumb">섬네일</option><option value="grid">그리드</option><option value="detail">디테일</option>

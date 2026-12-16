@@ -6,6 +6,63 @@ use crate::{
 use eframe::egui;
 use std::{collections::HashMap, sync::mpsc};
 
+const TEMPLATE: &[u8] = include_bytes!("../assets/Keyfolio-template.xlsx");
+
+fn save_template(mut path: std::path::PathBuf) -> std::io::Result<std::path::PathBuf> {
+    use std::io::Write;
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("xlsx"))
+    {
+        std::fs::write(&path, TEMPLATE)?;
+    } else {
+        // 대화상자에서 덮어쓰기를 확인한 경로와 달라지면 새 파일만 만든다.
+        path.as_mut_os_string().push(".xlsx");
+        std::fs::File::create_new(&path)?.write_all(TEMPLATE)?;
+    }
+    Ok(path)
+}
+
+#[test]
+fn template_adds_xlsx_without_overwriting_an_unconfirmed_file() {
+    let path = std::env::temp_dir().join(format!("keyfolio-form-{}", std::process::id()));
+    let saved = save_template(path.clone()).unwrap();
+    assert_eq!(saved, path.with_extension("xlsx"));
+    assert_eq!(std::fs::read(&saved).unwrap(), TEMPLATE);
+    assert_eq!(
+        save_template(path).unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    std::fs::remove_file(saved).unwrap();
+}
+
+#[test]
+fn template_has_no_importable_examples_and_matches_import_columns() {
+    use calamine::{Reader, Xlsx};
+    let mut book = Xlsx::new(std::io::Cursor::new(TEMPLATE)).unwrap();
+    let plan = crate::xlsx::parse(TEMPLATE).unwrap();
+    assert!(plan.errors.is_empty(), "{:?}", plan.errors);
+    assert!(plan.rows.is_empty());
+    for (sheet, expected) in [
+        (
+            "소장품",
+            "품목명|분류|ID|보유|하위 분류|제조사|구매일자|통화|총 구매가|구매처|보관 위치|메모|대표 사진",
+        ),
+        ("상세 사양", "ID|항목|값"),
+        ("장착 내역", "키보드 ID|부품 ID|장착 수량"),
+    ] {
+        let range = book.worksheet_range(sheet).unwrap();
+        let headers = range
+            .rows()
+            .next()
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(headers.join("|"), expected);
+    }
+}
+
 impl Store {
     pub(crate) fn import_sheet(
         &mut self,
@@ -61,12 +118,31 @@ impl Import {
         ui.label(tr(
             "Keyfolio XLSX 또는 카테고리별 시트를 읽습니다. 기존 품목은 변경하지 않습니다.",
         ));
-        if ui
-            .add_enabled(
-                self.reading.is_none(),
-                egui::Button::new(tr("XLSX 파일 선택")),
-            )
-            .clicked()
+        let choose = ui
+            .horizontal_wrapped(|ui| {
+                let choose = ui
+                    .add_enabled(
+                        self.reading.is_none(),
+                        egui::Button::new(tr("XLSX 파일 선택")),
+                    )
+                    .clicked();
+                if ui.button(tr("엑셀 양식 다운로드")).clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .set_file_name("Keyfolio-template.xlsx")
+                        .add_filter("Excel", &["xlsx"])
+                        .save_file()
+                {
+                    self.status = match save_template(path) {
+                        Ok(path) => {
+                            tr("저장 완료 · {path}").replace("{path}", &path.display().to_string())
+                        }
+                        Err(e) => tr("저장 실패 · {error}").replace("{error}", &e.to_string()),
+                    };
+                }
+                choose
+            })
+            .inner;
+        if choose
             && let Some(path) = rfd::FileDialog::new()
                 .add_filter("Excel", &["xlsx"])
                 .pick_file()

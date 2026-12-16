@@ -4,14 +4,6 @@ use eframe::egui::*;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
-fn default_report_url() -> String {
-    option_env!("KEYFOLIO_REPORT_URL")
-        .map(str::trim)
-        .filter(|url| !url.is_empty())
-        .unwrap_or("https://keyfolio-reports.n-leuconoe.workers.dev")
-        .to_owned()
-}
-
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Preferences {
@@ -20,11 +12,11 @@ pub struct Preferences {
     pub currency: String,
     pub start_list: bool,
     pub hide_purchase_totals: bool,
+    pub check_updates: bool,
     pub auto_photo: bool,
     pub snapshot: gallery::Options,
     pub signature: gallery::Signature,
     pub tutorial_seen: bool,
-    endpoint: String,
     pub folder: String,
     pub sync_enabled: bool,
 }
@@ -36,31 +28,26 @@ impl Default for Preferences {
             currency: "KRW".into(),
             start_list: false,
             hide_purchase_totals: false,
+            check_updates: true,
             auto_photo: true,
             snapshot: gallery::COMPACT,
             signature: Default::default(),
             tutorial_seen: false,
             sync_enabled: false,
-            endpoint: default_report_url(),
             folder: String::new(),
         }
     }
 }
 impl Preferences {
     pub fn load(db: &Store) -> Self {
-        let mut prefs: Self =
-            db.0.query_row("SELECT value FROM preferences WHERE key='ui'", [], |r| {
-                r.get::<_, String>(0)
-            })
-            .optional()
-            .ok()
-            .flatten()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
-        if prefs.endpoint.trim().is_empty() {
-            prefs.endpoint = default_report_url();
-        }
-        prefs
+        db.0.query_row("SELECT value FROM preferences WHERE key='ui'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
     }
     pub fn save(&self, db: &Store) -> Result<(), String> {
         let json = serde_json::to_string(self).map_err(|e| e.to_string())?;
@@ -71,27 +58,35 @@ impl Preferences {
 }
 
 #[test]
-fn saved_report_url_uses_default_only_when_empty() {
+fn legacy_report_endpoint_is_not_reused_or_saved() {
     let store = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
-    let mut prefs = Preferences {
-        endpoint: String::new(),
-        ..Default::default()
-    };
-    prefs.save(&store).unwrap();
-    assert_eq!(Preferences::load(&store).endpoint, default_report_url());
-    prefs.endpoint = "https://reports.custom.workers.dev".into();
-    prefs.save(&store).unwrap();
-    assert_eq!(Preferences::load(&store).endpoint, prefs.endpoint);
+    store
+        .0
+        .execute(
+            "INSERT OR REPLACE INTO preferences VALUES ('ui',?)",
+            [r#"{"currency":"USD","endpoint":"https://reports.custom.workers.dev"}"#],
+        )
+        .unwrap();
+    let prefs = Preferences::load(&store);
+    assert_eq!(prefs.currency, "USD");
+    assert!(
+        serde_json::to_value(prefs)
+            .unwrap()
+            .get("endpoint")
+            .is_none()
+    );
 }
 
 #[derive(Default)]
 pub struct Settings {
     pub open: bool,
+    pub updater: crate::update::Updater,
     tutorial: Option<crate::setup::Tutorial>,
     tab: usize,
     report: report::Report,
     transfer: transfer::Transfer,
     excel: crate::sheet_import::Import,
+    share: crate::share::Share,
     drive: drive::Drive,
     manual: bool,
     code: String,
@@ -130,7 +125,7 @@ impl Settings {
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.button(tr("닫기")).clicked(){self.open=false;}});
             });
             ui.horizontal_wrapped(|ui|{
-                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트"].iter().enumerate(){
+                for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트","컬렉션 공유"].iter().enumerate(){
                     ui.selectable_value(&mut self.tab,n,tr(label));
                 }
             });
@@ -162,6 +157,8 @@ impl Settings {
                         else{ui.label(tr("통화 코드 세 글자를 입력해 주세요."));}
                         ui.checkbox(&mut pref.auto_photo,tr("KeyLab DB 제품 사진 함께 가져오기"));
                         ui.label(tr("변경한 설정은 자동으로 저장됩니다."));
+                        ui.separator();
+                        self.updater.settings(ui,&mut pref.check_updates);
                     }
                     1=>{
                         restored=self.excel.show(ui,items,store);
@@ -176,10 +173,10 @@ impl Settings {
                             restored_pref.language=pref.language;
                             restored_pref.view=pref.view;
                             restored_pref.hide_purchase_totals=pref.hide_purchase_totals;
+                            restored_pref.check_updates=pref.check_updates;
                             restored_pref.tutorial_seen=pref.tutorial_seen;
                             restored_pref.signature=pref.signature.clone();
                             restored_pref.folder=pref.folder.clone();
-                            restored_pref.endpoint=pref.endpoint.clone();
                             restored_pref.sync_enabled=false;
                             *pref=restored_pref;
                             self.status=match pref.save(store){Ok(())=>"복원 후 자동 동기화가 꺼졌습니다.".into(),Err(e)=>e};
@@ -198,7 +195,8 @@ impl Settings {
                         });
                         ui.label(tr(&self.status));
                     }
-                    _=>self.report.show(ui,&mut pref.endpoint),
+                    4=>restored=self.share.show(ui,items,store),
+                    _=>self.report.show(ui),
                 }
             });
         });
@@ -207,6 +205,9 @@ impl Settings {
         }
         if !self.open || self.tab != 1 {
             self.excel = Default::default();
+        }
+        if !self.open || self.tab != 4 {
+            self.share = Default::default();
         }
         restored
     }
@@ -225,7 +226,7 @@ fn settings_tabs_keep_the_same_height_and_fit_the_window() {
         (1920., 1080., 800.),
     ] {
         let screen = Rect::from_min_size(Pos2::ZERO, vec2(width, height));
-        for tab in 0..4 {
+        for tab in 0..5 {
             settings.tab = tab;
             // egui는 이전 프레임에서 측정한 크기로 모달을 중앙에 배치한다.
             for _ in 0..2 {
