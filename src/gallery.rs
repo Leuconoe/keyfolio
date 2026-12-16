@@ -30,9 +30,56 @@ pub const LABELS: [&str; 10] = [
     "액세서리",
 ];
 pub type Options = [bool; 10];
+// Keep the original ten slots so saved checkboxes still map to the same fields.
+pub const COMPACT: Options = [
+    true, false, false, false, false, true, true, true, true, false,
+];
+
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Signature {
+    pub enabled: bool,
+    pub nickname: String,
+}
+
+const WIDTH: u32 = 1200;
+const LEFT: u32 = 34;
+const COLUMN: u32 = 378;
+const CELL: u32 = 350;
+const TITLE: f32 = 21.;
+const VALUE: f32 = 23.;
+const LINE_HEIGHT: u32 = 26;
+
+fn wrap(text: &str) -> Vec<String> {
+    let font = FontRef::try_from_slice(include_bytes!("../assets/Pretendard-Medium.ttf")).unwrap();
+    let fallback = crate::i18n::chinese_font().and_then(|data| FontRef::try_from_slice(data).ok());
+    let mut width = 0.;
+    let mut line = String::new();
+    let mut result = Vec::new();
+    for ch in text.trim().chars() {
+        let current = if font.glyph_id(ch).0 == 0 {
+            fallback.as_ref().unwrap_or(&font)
+        } else {
+            &font
+        };
+        let advance = current.as_scaled(VALUE).h_advance(current.glyph_id(ch));
+        if width + advance > CELL as f32 || ch == '\n' {
+            result.push(std::mem::take(&mut line));
+            width = 0.;
+        }
+        if ch.is_control() || (line.is_empty() && ch.is_whitespace()) {
+            continue;
+        }
+        line.push(ch);
+        width += advance;
+    }
+    if !line.is_empty() {
+        result.push(line);
+    }
+    result
+}
 
 fn label(img: &mut RgbaImage, text: &str, x: u32, y: u32, width: u32, size: f32, color: [u8; 3]) {
-    let bytes: &[u8] = if size > 35. {
+    let bytes: &[u8] = if size == TITLE {
         include_bytes!("../assets/Pretendard-ExtraBold.ttf")
     } else {
         include_bytes!("../assets/Pretendard-Medium.ttf")
@@ -91,14 +138,6 @@ fn rows(item: &Item, items: &[Item], options: Options) -> Vec<(&'static str, Str
     };
     let caps = parts(Category::Keycaps);
     let switches = parts(Category::Switch);
-    let tuning = [
-        options::display(&item.plate, options::PLATES),
-        options::display(&item.tuning, options::TUNING),
-    ]
-    .into_iter()
-    .filter(|s| !s.is_empty())
-    .collect::<Vec<_>>()
-    .join(" · ");
     let values = [
         String::new(),
         item.maker.clone(),
@@ -106,7 +145,7 @@ fn rows(item: &Item, items: &[Item], options: Options) -> Vec<(&'static str, Str
         item.variant.clone(),
         item.color.clone(),
         options::display(&item.mount, options::MOUNTS),
-        tuning,
+        options::display(&item.plate, options::PLATES),
         if caps.is_empty() {
             item.keycaps.clone()
         } else {
@@ -119,17 +158,32 @@ fn rows(item: &Item, items: &[Item], options: Options) -> Vec<(&'static str, Str
         },
         parts(Category::Accessory),
     ];
-    LABELS
-        .into_iter()
-        .zip(values)
-        .zip(options)
-        .filter_map(|((l, v), show)| (show && !v.is_empty()).then_some((l, v)))
-        .collect()
+    let mut fields = Vec::new();
+    let mut add = |index: usize, key| {
+        if options[index] && !values[index].trim().is_empty() {
+            fields.push((key, values[index].clone()));
+        }
+    };
+    add(8, "SWITCH");
+    add(6, "PLATE");
+    add(5, "MOUNT");
+    add(7, "KEYCAP");
+    add(1, "MAKER");
+    add(2, "LAYOUT");
+    add(3, "CASE");
+    add(4, "COLOR");
+    add(9, "ACCESSORIES");
+    if options[6] && !item.tuning.trim().is_empty() {
+        fields.push(("TUNING", options::display(&item.tuning, options::TUNING)));
+    }
+    fields
 }
+
 fn render(
     item: &Item,
     items: &[Item],
     options: Options,
+    signature: &Signature,
     photo: Option<&[u8]>,
 ) -> Result<Vec<u8>, String> {
     let picture = if options[0] {
@@ -140,50 +194,62 @@ fn render(
     } else {
         None
     };
-    let rows = rows(item, items, options);
-    let lines: Vec<_> = rows
-        .iter()
-        .flat_map(|(k, v)| {
-            v.chars()
-                .collect::<Vec<_>>()
-                .chunks(30)
-                .enumerate()
-                .map(|(n, s)| (if n == 0 { *k } else { "" }, s.iter().collect::<String>()))
-                .collect::<Vec<_>>()
+    let mut fields = rows(item, items, options);
+    fields.insert(0, ("BOARD", item.name.clone()));
+    if signature.enabled && !signature.nickname.trim().is_empty() {
+        let at = fields
+            .iter()
+            .position(|(key, _)| !matches!(*key, "BOARD" | "SWITCH" | "PLATE" | "MOUNT" | "KEYCAP"))
+            .unwrap_or(fields.len());
+        fields.insert(at, ("NICKNAME", signature.nickname.trim().to_owned()));
+    }
+    let cells: Vec<_> = fields.iter().map(|(k, v)| (*k, wrap(v))).collect();
+    let heights: Vec<_> = cells
+        .chunks(3)
+        .map(|row| {
+            let lines = row
+                .iter()
+                .map(|(_, lines)| lines.len())
+                .max()
+                .unwrap_or(1)
+                .max(1);
+            22 + lines as u32 * LINE_HEIGHT + 6
         })
         .collect();
-    if lines.len() > 120 {
+    let footer = heights.iter().sum::<u32>() + 32;
+    if footer > 3600 {
         return Err("공유할 항목을 줄여 주세요.".into());
     }
-    let mut y = if picture.is_some() { 770 } else { 204 };
-    let mut img = RgbaImage::from_pixel(
-        1200,
-        y + lines.len() as u32 * 55 + 60,
-        Rgba([245, 242, 255, 255]),
-    );
-    label(
-        &mut img,
-        "KEYFOLIO    /    KEYBOARD COLLECTION",
-        62,
-        44,
-        1050,
-        28.,
-        [103, 64, 219],
-    );
-    label(&mut img, &item.name, 58, 87, 1080, 67., [36, 26, 68]);
-    if let Some(photo) = picture {
-        let img2 = photo.thumbnail(1080, 540);
+    // Preserve the full photo and its aspect ratio, including portraits.
+    let picture = picture.map(|p| p.resize(WIDTH, 3600, image::imageops::FilterType::Lanczos3));
+    let top = picture.as_ref().map_or(0, |p| p.height());
+    let mut img = RgbaImage::from_pixel(WIDTH, top + footer, Rgba([250, 250, 249, 255]));
+    if let Some(picture) = picture {
         image::imageops::overlay(
             &mut img,
-            &img2,
-            (1200 - img2.width() as i64) / 2,
-            185 + (540 - img2.height() as i64) / 2,
+            &picture,
+            i64::from((WIDTH - picture.width()) / 2),
+            0,
         );
     }
-    for (key, val) in lines {
-        label(&mut img, tr(key), 62, y, 225, 29., [103, 64, 219]);
-        label(&mut img, &val, 300, y, 860, 30., [35, 29, 62]);
-        y += 55;
+    let mut y = top + 20;
+    for (row, height) in cells.chunks(3).zip(heights) {
+        for (column, (key, lines)) in row.iter().enumerate() {
+            let x = LEFT + COLUMN * column as u32;
+            label(&mut img, key, x, y, CELL, TITLE, [54, 54, 54]);
+            for (i, line) in lines.iter().enumerate() {
+                label(
+                    &mut img,
+                    line,
+                    x,
+                    y + 22 + LINE_HEIGHT * i as u32,
+                    CELL,
+                    VALUE,
+                    [20, 20, 20],
+                );
+            }
+        }
+        y += height;
     }
     let mut buf = std::io::Cursor::new(Vec::new());
     img.write_to(&mut buf, image::ImageFormat::Png)
@@ -204,6 +270,7 @@ impl Snapshot {
         item: &Item,
         items: &[Item],
         options: &mut Options,
+        signature: &mut Signature,
         photo: Option<&[u8]>,
     ) {
         let modal = Modal::new(Id::unique("snapshot"))
@@ -217,15 +284,31 @@ impl Snapshot {
                 ui.set_width(640.);
                 ui.heading(tr("공유용 스냅샷"));
                 let before = *options;
+                let old_signature = signature.clone();
                 ui.horizontal_wrapped(|ui| {
                     for (v, name) in options.iter_mut().zip(LABELS) {
                         ui.checkbox(v, tr(name));
                     }
                 });
-                if self.preview.is_none() || before != *options {
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut signature.enabled, tr("공개 닉네임"));
+                    if signature.enabled {
+                        home::input(
+                            ui,
+                            TextEdit::singleline(&mut signature.nickname)
+                                .desired_width(180.)
+                                .char_limit(36)
+                                .hint_text(tr("닉네임 입력")),
+                        );
+                    }
+                    if ui.button(tr("기본 구성")).clicked() {
+                        *options = COMPACT;
+                    }
+                });
+                if self.preview.is_none() || before != *options || *signature != old_signature {
                     self.message.clear();
                     self.preview = None;
-                    match render(item, items, *options, photo).and_then(|bytes| {
+                    match render(item, items, *options, signature, photo).and_then(|bytes| {
                         Ok((
                             home::texture(ctx, "snapshot", &bytes).map_err(|e| e.to_string())?,
                             bytes,
@@ -241,7 +324,7 @@ impl Snapshot {
                         ui.image((
                             tex.id(),
                             size * (625. / size.x)
-                                .min((ctx.content_rect().height() - 270.).max(180.) / size.y),
+                                .min((ctx.content_rect().height() - 332.).max(180.) / size.y),
                         ));
                     });
                     ui.horizontal(|ui| {
@@ -293,8 +376,49 @@ fn private_fields_not_exported() {
     item.color = "보라색".into();
     assert_eq!(
         rows(&item, &[], [true; 10]),
-        vec![("색상", "보라색".into())]
+        vec![("COLOR", "보라색".into())]
     );
     assert!(rows(&item, &[], [false; 10]).is_empty());
-    assert!(render(&item, &[], [true; 10], None).is_ok());
+    assert!(render(&item, &[], [true; 10], &Signature::default(), None).is_ok());
+}
+
+#[test]
+fn snapshot_layout_and_opt_in_signature() {
+    let mut item = Item::new(Category::Keyboard);
+    item.name = "Lavender 75".into();
+    item.switch_name = "저소음 리니어".into();
+    item.keycaps = "크림 라벤더".into();
+    item.plate = "PP".into();
+    item.mount = "Top-mount".into();
+    let mut signature = Signature {
+        enabled: false,
+        nickname: "Keyfolio".into(),
+    };
+    let unsigned = render(&item, &[], COMPACT, &signature, None).unwrap();
+    assert_eq!(
+        unsigned,
+        render(&item, &[], COMPACT, &Signature::default(), None).unwrap()
+    );
+    signature.enabled = true;
+    let signed = render(&item, &[], COMPACT, &signature, None).unwrap();
+    assert_ne!(unsigned, signed);
+    assert_eq!(image::load_from_memory(&signed).unwrap().height(), 140);
+    let preview = render(
+        &item,
+        &[],
+        COMPACT,
+        &signature,
+        Some(include_bytes!("../assets/hero.png")),
+    )
+    .unwrap();
+    let img = image::load_from_memory(&preview).unwrap().into_rgba8();
+    assert_eq!(img.dimensions(), (WIDTH, 940));
+    for x in [LEFT, LEFT + COLUMN, LEFT + COLUMN * 2] {
+        for y in [820, 874] {
+            assert!((y..y + 45).any(|yy| (x..x + CELL).any(|xx| img.get_pixel(xx, yy)[0] < 100)));
+        }
+    }
+    item.name = "긴 이름 테스트 ".repeat(12);
+    let wrapped = render(&item, &[], COMPACT, &signature, None).unwrap();
+    assert!(image::load_from_memory(&wrapped).unwrap().height() > 140);
 }

@@ -32,7 +32,9 @@ jobs:
             ~/.cargo/registry/cache
             target/release
           key: windows-x64-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
-          restore-keys: windows-x64-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
+          restore-keys: |
+            windows-x64-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
+            windows-x64-
       - name: Worker와 Rust 코드 검사
         run: |
           node worker/test.mjs && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings

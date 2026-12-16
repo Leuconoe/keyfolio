@@ -12,6 +12,7 @@ mod photo;
 mod prebuilt;
 mod report;
 mod settings;
+mod setup;
 mod store;
 mod switch_import;
 #[cfg(test)]
@@ -55,6 +56,9 @@ impl App {
         pref.language.activate();
         home::theme(ctx);
         let mut settings = settings::Settings::default();
+        if !pref.tutorial_seen {
+            settings.start_tutorial(&pref);
+        }
         let mut error = store
             .0
             .query_row(
@@ -107,6 +111,7 @@ impl App {
         match Editor::new(ctx, item, &self.store, &self.items) {
             Ok(mut editor) => {
                 editor.options = self.pref.snapshot;
+                editor.signature = self.pref.signature.clone();
                 editor.auto_photo = self.pref.auto_photo;
                 self.editor = Some(editor);
             }
@@ -446,6 +451,7 @@ impl App {
         }
         if let Some(a) = action
             && self.editor.is_none()
+            && !self.settings.open
         {
             self.navigate(&ctx, a);
         }
@@ -457,10 +463,18 @@ impl App {
             self.reload();
             self.page = Page::Home;
         }
+        if !prior.tutorial_seen && self.pref.tutorial_seen {
+            self.page = if self.pref.start_list {
+                Page::List(None)
+            } else {
+                Page::Home
+            };
+        }
         let mut show = None;
         if let Some(editor) = &mut self.editor {
             let outcome = editor.show(&ctx, &self.items, &self.groups, &mut self.store);
             self.pref.snapshot = editor.options;
+            self.pref.signature.enabled = editor.signature.enabled;
             if let Some(target) = editor.navigate.take() {
                 show = Some(target);
             }
@@ -542,8 +556,17 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "Keyfolio · Keyboards Manager",
+        "Keyfolio",
         options,
-        Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)?))),
+        Box::new(|cc| {
+            let app = App::new(&cc.egui_ctx).inspect_err(|e| {
+                rfd::MessageDialog::new()
+                    .set_title("Keyfolio")
+                    .set_level(rfd::MessageLevel::Error)
+                    .set_description(e.to_string())
+                    .show();
+            })?;
+            Ok(Box::new(app))
+        }),
     )
 }
