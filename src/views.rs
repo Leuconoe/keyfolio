@@ -4,7 +4,7 @@ use crate::{
     i18n::{self, tr},
     money,
 };
-use eframe::egui::*;
+use eframe::egui::{epaint::RectShape, *};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -23,27 +23,43 @@ pub struct Photos<'a> {
     pub art: &'a Art,
 }
 impl Photos<'_> {
+    fn texture(&mut self, ui: &Ui, item: &Item) -> Option<&TextureHandle> {
+        let id = item.id.unwrap();
+        self.cache
+            .entry(id)
+            .or_insert_with(|| {
+                let bytes = self.store.photo(id).ok()??;
+                let img = image::load_from_memory(&bytes)
+                    .ok()?
+                    .thumbnail(512, 384)
+                    .into_rgba8();
+                let buf = ColorImage::from_rgba_unmultiplied(
+                    [img.width() as usize, img.height() as usize],
+                    img.as_raw(),
+                );
+                Some(
+                    ui.ctx()
+                        .load_texture(format!("photo{id}"), buf, TextureOptions::LINEAR),
+                )
+            })
+            .as_ref()
+    }
+
+    fn cover(&mut self, ui: &Ui, item: &Item, rect: Rect, radius: u8) -> bool {
+        let Some(tex) = self.texture(ui, item) else {
+            return false;
+        };
+        let uv = cover_uv(tex.resolution_vec2(), rect.size());
+        ui.painter()
+            .add(RectShape::filled(rect, radius, Color32::WHITE).with_texture(tex.id(), uv));
+        true
+    }
+
     pub fn paint(&mut self, ui: &Ui, item: &Item, rect: Rect) {
         if !ui.is_rect_visible(rect) {
             return;
         }
-        let id = item.id.unwrap();
-        let texture = self.cache.entry(id).or_insert_with(|| {
-            let bytes = self.store.photo(id).ok()??;
-            let img = image::load_from_memory(&bytes)
-                .ok()?
-                .thumbnail(512, 384)
-                .into_rgba8();
-            let buf = ColorImage::from_rgba_unmultiplied(
-                [img.width() as usize, img.height() as usize],
-                img.as_raw(),
-            );
-            Some(
-                ui.ctx()
-                    .load_texture(format!("photo{id}"), buf, TextureOptions::LINEAR),
-            )
-        });
-        if let Some(tex) = texture {
+        if let Some(tex) = self.texture(ui, item) {
             let size = tex.resolution_vec2();
             let fit = (rect.size() / size).min_elem();
             ui.painter().image(
@@ -61,6 +77,37 @@ impl Photos<'_> {
             );
         }
     }
+}
+
+// 확대 후 프레임 밖으로 나가는 부분만 양쪽에서 같은 비율로 자른다.
+fn cover_uv(image: Vec2, frame: Vec2) -> Rect {
+    let scale = (frame / image).max_elem();
+    Rect::from_center_size(pos2(0.5, 0.5), frame / (image * scale))
+}
+
+// 모든 카드에서 같은 세로 그라데이션을 늘려 쓰고 사진과 같은 모서리 반경으로 자른다.
+fn shade(ctx: &Context) -> TextureHandle {
+    let id = Id::unique("thumbnail-shade");
+    if let Some(texture) = ctx.data(|data| data.get_temp::<TextureHandle>(id)) {
+        return texture;
+    }
+    let pixels = (0..=255)
+        .map(|row| {
+            let alpha = match row {
+                0..=60 => 0,
+                61..=150 => (row - 60) * 2,
+                _ => 180 + (row - 150) / 2,
+            };
+            Color32::from_rgba_unmultiplied(14, 9, 35, alpha as u8)
+        })
+        .collect();
+    let texture = ctx.load_texture(
+        "thumbnail-shade",
+        ColorImage::new([1, 256], pixels),
+        TextureOptions::LINEAR,
+    );
+    ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
+    texture
 }
 
 pub enum Open {
@@ -126,16 +173,20 @@ fn actions(ui: &mut Ui, item: &Item, action: &mut Option<Open>) {
     }
 }
 
-pub fn grid(ui: &mut Ui, items: &[&Item]) -> Option<Open> {
+pub fn grid(ui: &mut Ui, items: &[&Item], photos: &mut Photos<'_>) -> Option<Open> {
     let mut action = None;
     ScrollArea::both().id_salt("grid").show(ui, |ui| {
-        let width = (ui.available_width() - 208.).max(640.);
+        let preview = vec2(52., 38.);
+        let width =
+            (ui.available_width() - 208. - preview.x - 2. * ui.spacing().item_spacing.x - 100.)
+                .max(580.);
         let widths = [
             width * 0.28,
             width * 0.18,
             width * 0.16,
             width * 0.16,
             width * 0.22,
+            100.,
         ];
         Frame::new()
             .inner_margin(8)
@@ -143,9 +194,20 @@ pub fn grid(ui: &mut Ui, items: &[&Item]) -> Option<Open> {
             .corner_radius(9)
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    for (key, w) in ["품목명", "제조사", "분류", "잔여 / 보유", "총 구매가"]
-                        .into_iter()
-                        .zip(widths)
+                    ui.add_sized(
+                        [preview.x, 24.],
+                        Label::new(RichText::new(tr("사진")).font(bold(14.))).truncate(),
+                    );
+                    for (key, w) in [
+                        "품목명",
+                        "제조사",
+                        "분류",
+                        "잔여 / 보유",
+                        "총 구매가",
+                        "구매일자",
+                    ]
+                    .into_iter()
+                    .zip(widths)
                     {
                         ui.add_sized(
                             [w, 24.],
@@ -164,6 +226,18 @@ pub fn grid(ui: &mut Ui, items: &[&Item]) -> Option<Open> {
                     .corner_radius(8)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
+                            let (rect, response) = ui.allocate_exact_size(preview, Sense::click());
+                            if ui.is_rect_visible(rect) && !photos.cover(ui, item, rect, 6) {
+                                photos.art.icon(
+                                    ui.painter(),
+                                    item.category,
+                                    rect.center(),
+                                    preview.y,
+                                );
+                            }
+                            if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                                action = Some(Open::View(item.clone()));
+                            }
                             let stock = if matches!(
                                 item.category,
                                 Category::Switch | Category::Accessory
@@ -179,6 +253,7 @@ pub fn grid(ui: &mut Ui, items: &[&Item]) -> Option<Open> {
                                 tr(item.category.label()),
                                 &stock,
                                 &amount,
+                                &item.purchase_date,
                             ]
                             .into_iter()
                             .zip(widths)
@@ -209,60 +284,112 @@ pub fn grid(ui: &mut Ui, items: &[&Item]) -> Option<Open> {
     action
 }
 
+fn thumbnail(
+    ui: &mut Ui,
+    item: &Item,
+    photos: &mut Photos<'_>,
+    shade: TextureId,
+    action: &mut Option<Open>,
+) {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 264.), Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    if response.clicked() {
+        *action = Some(Open::View(item.clone()));
+    }
+
+    let painter = ui.painter();
+    painter.rect_filled(rect, 14, Color32::WHITE);
+    let (title, meta, cost) = if photos.cover(ui, item, rect, 14) {
+        painter.add(
+            RectShape::filled(rect, 14, Color32::WHITE)
+                .with_texture(shade, Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))),
+        );
+        (Color32::WHITE, Color32::from_gray(230), Color32::WHITE)
+    } else {
+        photos.art.icon(
+            painter,
+            item.category,
+            rect.center_top() + vec2(0., 79.),
+            150.,
+        );
+        (INK, MUTED, VIOLET)
+    };
+    let stroke = if response.hovered() || response.has_focus() {
+        Stroke::new(2., VIOLET)
+    } else {
+        Stroke::new(1., LINE)
+    };
+    painter.rect_stroke(rect, 14, stroke, StrokeKind::Inside);
+
+    let mut caption = rect.shrink(14.);
+    caption.set_top(rect.bottom() - 108.);
+    let mut text = ui.new_child(
+        UiBuilder::new()
+            .max_rect(caption)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    text.spacing_mut().item_spacing.y = 6.;
+    text.add(
+        Label::new(RichText::new(&item.name).font(bold(18.)).color(title))
+            .truncate()
+            .selectable(false),
+    );
+    let info = [tr(item.category.label()), &item.purchase_date, &item.maker]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    text.add(
+        Label::new(RichText::new(info).color(meta))
+            .truncate()
+            .selectable(false),
+    );
+    text.horizontal(|ui| {
+        actions(ui, item, action);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add(
+                Label::new(RichText::new(price(item)).color(cost))
+                    .truncate()
+                    .selectable(false),
+            );
+        });
+    });
+}
+
 pub fn thumbnails(ui: &mut Ui, items: &[&Item], photos: &mut Photos<'_>) -> Option<Open> {
     let mut action = None;
+    let shade = shade(ui.ctx());
     let columns = (ui.available_width() / 246.).floor().max(1.) as usize;
     ScrollArea::vertical().id_salt("tiles").show(ui, |ui| {
         for row in items.chunks(columns) {
             ui.columns(columns, |cols| {
                 for (ui, &item) in cols.iter_mut().zip(row) {
                     ui.push_id(item.id, |ui| {
-                        Frame::new()
-                            .fill(Color32::WHITE)
-                            .corner_radius(14)
-                            .stroke(Stroke::new(1., LINE))
-                            .inner_margin(14)
-                            .show(ui, |ui| {
-                                let width = ui.available_width();
-                                let (rect, response) =
-                                    ui.allocate_exact_size(vec2(width, 142.), Sense::click());
-                                if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                                    action = Some(Open::View(item.clone()));
-                                }
-                                photos.paint(ui, item, rect);
-                                if ui
-                                    .add(
-                                        Label::new(
-                                            RichText::new(&item.name).font(bold(18.)).color(INK),
-                                        )
-                                        .truncate()
-                                        .sense(Sense::click()),
-                                    )
-                                    .on_hover_cursor(CursorIcon::PointingHand)
-                                    .clicked()
-                                {
-                                    action = Some(Open::View(item.clone()));
-                                }
-                                let info = [tr(item.category.label()), &item.maker]
-                                    .into_iter()
-                                    .filter(|s| !s.is_empty())
-                                    .collect::<Vec<_>>()
-                                    .join(" · ");
-                                ui.add(Label::new(RichText::new(info).color(MUTED)).truncate());
-                                ui.horizontal(|ui| {
-                                    actions(ui, item, &mut action);
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.add(
-                                            Label::new(RichText::new(price(item)).color(VIOLET))
-                                                .truncate(),
-                                        );
-                                    });
-                                });
-                            });
+                        thumbnail(ui, item, photos, shade.id(), &mut action)
                     });
                 }
             });
         }
     });
     action
+}
+
+#[test]
+fn cover_crops_only_the_long_axis_and_keeps_the_center() {
+    let frame = vec2(300., 200.);
+    assert_eq!(
+        cover_uv(vec2(600., 200.), frame),
+        Rect::from_min_max(pos2(0.25, 0.), pos2(0.75, 1.))
+    );
+    assert_eq!(
+        cover_uv(vec2(150., 400.), frame),
+        Rect::from_min_max(pos2(0., 0.375), pos2(1., 0.625))
+    );
+    assert_eq!(
+        cover_uv(vec2(600., 400.), frame),
+        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
+    );
 }

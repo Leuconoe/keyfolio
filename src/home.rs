@@ -331,7 +331,11 @@ pub fn header(ui: &mut Ui, page: Page) -> Option<Action> {
     p.text(
         pos2(right - 14., y),
         Align2::RIGHT_CENTER,
-        "Ctrl + K",
+        if cfg!(target_os = "macos") {
+            "Cmd + K"
+        } else {
+            "Ctrl + K"
+        },
         FontId::proportional(12.),
         MUTED,
     );

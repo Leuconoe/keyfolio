@@ -259,11 +259,11 @@ impl Editor {
         items: &[Item],
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let mut history = Vec::new();
-        if item.category == Category::Keyboard
-            && let Some(id) = item.id
-        {
+        if let Some(id) = item.id {
             item.gallery = crate::gallery::load(db, id)?;
-            history = db.history(id)?;
+            if item.category == Category::Keyboard {
+                history = db.history(id)?;
+            }
         }
         let photo = match item.id {
             Some(id) => db.photo(id)?,
@@ -414,14 +414,14 @@ impl Editor {
             ))
         }) {
             Ok((texture, bytes)) => {
-                if self.item.category == Category::Keyboard
-                    && let Some(old) = self.photo.take()
-                {
-                    self.item.gallery.insert(0, old);
+                if self.photo.is_some() {
+                    self.item.gallery.push(bytes);
+                    self.photo_index = self.item.gallery.len();
+                } else {
+                    self.photo = Some(bytes);
+                    self.photo_index = 0;
                 }
-                self.photo_index = 0;
                 self.preview = Some(texture);
-                self.photo = Some(bytes);
                 self.notice.clear();
                 self.error.clear();
             }
@@ -490,23 +490,12 @@ impl Editor {
                         ui.image((tex.id(), size * (360. / size.max_elem())));
                     });
             }
-            let board = self.item.category == Category::Keyboard;
-            if ui
-                .button(if self.preview.is_some() && !board {
-                    tr("사진 변경")
-                } else {
-                    tr("+ 사진 추가")
-                })
-                .clicked()
+            if ui.button(tr("+ 사진 추가")).clicked()
+                && let Some(paths) = rfd::FileDialog::new()
+                    .add_filter(tr("이미지"), &["png", "jpg", "jpeg", "webp"])
+                    .pick_files()
             {
-                let picker = rfd::FileDialog::new()
-                    .add_filter(tr("이미지"), &["png", "jpg", "jpeg", "webp"]);
-                let paths = if board {
-                    picker.pick_files().unwrap_or_default()
-                } else {
-                    picker.pick_file().into_iter().collect()
-                };
-                for path in paths.into_iter().rev() {
+                for path in paths {
                     self.set_photo(
                         ui.ctx(),
                         image::open(path)
@@ -646,12 +635,6 @@ impl Editor {
                         self.link_caps = false;
                         self.link_switches = false;
                         i.cap_links.clear();
-                        i.gallery.clear();
-                        self.photo_index = 0;
-                        self.preview = self
-                            .photo
-                            .as_ref()
-                            .and_then(|p| home::texture(ui.ctx(), "photo", p).ok());
                         i.color.clear();
                         i.switch_name.clear();
                         self.error.clear();
@@ -740,24 +723,17 @@ impl Editor {
                     &mut i.spec,
                     saved.clone().map(|it| it.spec.as_str()),
                 );
-                field(
-                    &mut cols[1],
-                    tr(b),
-                    &mut i.variant,
-                    saved.clone().map(|it| it.variant.as_str()),
-                );
-            });
-            if cat == Category::Switch {
-                ui.columns(2, |cols| {
-                    field(
-                        &mut cols[0],
-                        tr("바닥압 (gf)"),
-                        &mut i.bottom_out,
-                        saved.clone().map(|it| it.bottom_out.as_str()),
-                    );
+                if cat == Category::Switch {
                     cols[1].checkbox(&mut i.custom, tr("커스텀 스위치"));
-                });
-            }
+                } else {
+                    field(
+                        &mut cols[1],
+                        tr(b),
+                        &mut i.variant,
+                        saved.clone().map(|it| it.variant.as_str()),
+                    );
+                }
+            });
             if cat == Category::Keyboard {
                 ui.columns(2, |cols| {
                     field(
@@ -834,6 +810,26 @@ impl Editor {
             );
         });
         currencies(ui, &mut i.currency, &mut self.currency_manual);
+        ui.horizontal(|ui| {
+            let mut enabled = !i.purchase_date.is_empty();
+            ui.checkbox(&mut enabled, tr("구매일자"));
+            if enabled {
+                let mut date = i
+                    .purchase_date
+                    .parse::<jiff::civil::Date>()
+                    .unwrap_or_else(|_| jiff::ZonedDateTime::now().date());
+                ui.add(
+                    egui_extras::DatePickerButton::new(&mut date)
+                        .id_salt("purchase_date")
+                        .calendar_week(false)
+                        .show_icon(false),
+                );
+                i.purchase_date = date.to_string();
+            } else {
+                i.purchase_date.clear();
+                ui.colored_label(MUTED, tr("미입력"));
+            }
+        });
         if cat == Category::Keyboard {
             ui.separator();
             ui.horizontal(|ui| {
@@ -948,6 +944,24 @@ impl Editor {
             &mut self.item.notes,
             saved.clone().map(|it| it.notes.as_str()),
         );
+        if cat == Category::Switch {
+            ui.separator();
+            ui.label(RichText::new(tr("사용자 항목")).font(home::bold(16.)));
+            ui.columns(2, |cols| {
+                field(
+                    &mut cols[0],
+                    tr(cat.fields().1),
+                    &mut self.item.variant,
+                    saved.clone().map(|it| it.variant.as_str()),
+                );
+                field(
+                    &mut cols[1],
+                    tr("바닥압 (gf)"),
+                    &mut self.item.bottom_out,
+                    saved.clone().map(|it| it.bottom_out.as_str()),
+                );
+            });
+        }
         let mut remove = None;
         for (index, (label, value)) in self.item.extra.iter_mut().enumerate() {
             ui.horizontal(|ui| {
@@ -984,6 +998,7 @@ impl Editor {
 
     fn draft(&self, items: &[Item]) -> Result<Item, String> {
         let mut draft = self.item.clone();
+        draft.normalize_switch_pressures();
         if draft.category == Category::Keyboard {
             if !self.link_caps {
                 draft.cap_links.clear();
@@ -1106,6 +1121,7 @@ impl Editor {
                         rows.extend([
                             (tr("보관 위치"), item.location.clone()),
                             (tr("구매처"), item.seller.clone()),
+                            (tr("구매일자"), item.purchase_date.clone()),
                         ]);
                         if let Some(price) = item.price {
                             rows.push((
