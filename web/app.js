@@ -41,7 +41,7 @@ function modes(item) {
 function specs(item) {
   const [a,b] = {
     Keyboard: ['배열', '하우징'], Switch: ['타입 / 윤활', '작동압 (gf)'],
-    Keycaps: ['프로파일', '재질'], Accessory: ['종류', '규격 / 색상'], Artisan: ['조형', '컬러웨이'],
+    Keycaps: ['프로파일', '재질'], Accessory: ['종류', '규격 / 색상'], Artisan: ['디자인 이름', '색상 조합'],
   }[item.category]
   return [[a,item.spec],[b,item.variant],['바닥압 (gf)',item.bottom_out],
     ['색상',item.color],['결합 방식',item.mount],['보강판',item.plate],['튜닝',item.tuning],
@@ -171,7 +171,7 @@ function detail(id) {
   clearGallery()
   const connected = links(item)
   const history = item.category === 'Keyboard' ? db.history(id) : []
-  const rows = [['제조사',item.maker],['카테고리',categories[item.category]],['하위 분류',item.subgroup],
+  const rows = [[item.category==='Artisan'?'제작자':'제조사',item.maker],['카테고리',categories[item.category]],['하위 분류',item.subgroup],
     ['보유 수량',inventory(item)],...specs(item),['구매 금액',price(item)],['구매처',item.seller],
     ['구매일자',item.purchase_date],['보관 위치',item.location],['메모',item.notes]]
   modal(item.name, `
@@ -288,23 +288,18 @@ function excel() {
   dialog.addEventListener('close',cleanup)
 }
 
-function storage() {
+function settings() {
   if (!db) return
-  modal('설정 및 데이터 관리', `
+  modal('설정', `
     <h3>구매 내역</h3>
     <label class="check"><input type="checkbox" id="hide-totals" ${hidePurchaseTotals ? 'checked' : ''}>총 금액 숨김</label>
     <p class="muted">통화별 합계만 숨깁니다. 개별 품목의 구매가는 계속 표시됩니다.</p>
-    <h3>이 브라우저에 ${items.length}개 품목이 있습니다.</h3>
-    <p>데이터는 이 기기의 브라우저에 저장됩니다. 다른 기기나 데스크톱 앱과 자동으로 동기화되지 않습니다.</p>
-    <button id="excel">Excel 가져오기</button>
-    <h3>SQLite 백업</h3>
-    <p>사진과 구매 내역, 메모, 가져온 데스크톱 설정도 포함됩니다. 개인 폴더에 보관하세요.</p>
-    <button id="download">DB 내보내기</button>
-    <h3>백업으로 교체</h3>
-    <p>데스크톱 앱을 종료한 뒤 <code>data/collection.sqlite3</code> 또는 Keyfolio 백업을 선택하세요. 기존 웹 컬렉션 전체를 교체하므로 먼저 내보내세요.</p>
-    <input id="file" type="file" accept=".sqlite3,.db,.sqlite" aria-label="가져올 SQLite 파일">
+    <h3>데이터 관리</h3>
+    <div class="row"><button id="excel">Excel 가져오기</button>
+      <button data-storage>DB 가져오기 · 내보내기 →</button></div>
     <p><a href="../" target="_blank" rel="noopener">데스크톱 버전 안내 ↗</a> · <a href="sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js 라이선스</a></p>`,
-    '<button class="primary" id="import" disabled>DB 가져오기</button>')
+    '<button class="primary" id="done">완료</button>')
+  $('#done').onclick = () => dialog.close()
   $('#excel').onclick = excel
   $('#hide-totals').onchange = event => {
     hidePurchaseTotals = event.target.checked
@@ -315,6 +310,20 @@ function storage() {
       dialog.querySelector('.error').textContent = '설정을 저장할 수 없어 현재 탭에만 적용합니다.'
     }
   }
+}
+function storage() {
+  if (!db) return
+  dialog.close()
+  modal('DB 가져오기 · 내보내기', `
+    <h3>이 브라우저에 ${items.length}개 품목이 있습니다.</h3>
+    <p>데이터는 이 기기의 브라우저에 저장됩니다. 다른 기기나 데스크톱 앱과 자동으로 동기화되지 않습니다.</p>
+    <h3>SQLite 백업</h3>
+    <p>사진과 구매 내역, 메모, 가져온 데스크톱 설정도 포함됩니다. 개인 폴더에 보관하세요.</p>
+    <button id="download">DB 내보내기</button>
+    <h3>백업으로 교체</h3>
+    <p>데스크톱 앱을 종료한 뒤 <code>data/collection.sqlite3</code> 또는 Keyfolio 백업을 선택하세요. 기존 웹 컬렉션 전체를 교체하므로 먼저 내보내세요.</p>
+    <input id="file" type="file" accept=".sqlite3,.db,.sqlite" aria-label="가져올 SQLite 파일">`,
+    '<button class="primary" id="import" disabled>DB 가져오기</button>')
   $('#download').onclick = () => {
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([db.exportBytes()], {type:'application/vnd.sqlite3'}))
@@ -378,7 +387,7 @@ async function start() {
     render()
   }
   $('#find').onclick = find
-  $('#storage').onclick = storage
+  $('#storage').onclick = settings
   window.addEventListener('hashchange',route)
   document.addEventListener('keydown',e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
