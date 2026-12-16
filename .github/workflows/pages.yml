@@ -26,7 +26,8 @@ concurrency:
 
 jobs:
   site:
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2는 Ubuntu 26.04에서 Chromium Headless Shell을 지원하지 않습니다.
+    runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
