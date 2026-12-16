@@ -181,7 +181,7 @@ cargo build --release --locked
 
 운영자는 [신고 검토 안내](docs/cloudflare.md#접수된-이슈-검토)에 따라 목록과 댓글을 확인하고 첨부 화면을 내려받을 수 있습니다.
 
-로고 옆 **커피 한잔 사주기** 버튼으로 [마플샵 후원 페이지](https://marpple.shop/kr/pure_snow)를 열 수 있습니다. 창 너비가 좁으면 커피잔 아이콘만 표시됩니다.
+로고 옆 **커피 한잔 사주기** 버튼으로 [마플샵 후원 페이지](https://marpple.shop/kr/pure_snow/membership/support)를 열 수 있습니다. 창 너비가 좁으면 커피잔 아이콘만 표시됩니다.
 
 ## 데이터와 백업
 
