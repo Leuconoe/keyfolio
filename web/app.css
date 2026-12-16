@@ -139,6 +139,12 @@ dialog footer button{border-radius:10px;min-width:82px;padding:10px 14px;font-si
 .report label:not(.check){display:block;font-weight:700;margin:14px 0}
 .report input:not([type=checkbox]),.report textarea{margin-top:5px}
 .report small{display:block;margin:5px 0 0 28px}
+#report-fields .photo-add{display:grid;margin:0}
+#report-fields .photos img{object-fit:contain}
+#report-fields .photo-heading{flex-wrap:wrap;gap:6px}
+#report-fields .photo-heading strong{margin-right:auto}
+#report-images img{display:block;width:auto;max-width:100%;max-height:55vh;margin:10px auto;border:1px solid var(--line);border-radius:10px}
+#report-notice{font-size:.9rem}
 #report-links{margin-top:18px;gap:8px}
 #report-links a{margin-right:auto}
 #report-preview p{white-space:pre-wrap;background:#f8f6fe;border-radius:12px;padding:14px;user-select:text}

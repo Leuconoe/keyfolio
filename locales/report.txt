@@ -32,3 +32,9 @@ GitHub 계정 없이 신고하기|Report without a GitHub account|无需 GitHub 
 비회원 신고 미리보기|Preview guest report|预览访客报告|預覽訪客回報|Prévia do relato sem conta
 등록한 이슈 #{id} 열기|Open issue #{id}|打开议题 #{id}|開啟議題 #{id}|Abrir issue #{id}
 GitHub 이슈 목록|GitHub issues|GitHub 议题列表|GitHub 議題清單|Issues do GitHub
+이미지 첨부|Attach images|附加图片|附加圖片|Anexar imagens
+이미지를 확인해 주세요. PNG, JPG, WebP 파일은 장당 12MB까지 선택할 수 있습니다.|Check the image. Select PNG, JPG or WebP files up to 12 MB each.|请检查图片。支持 PNG、JPG、WebP，每张最大 12 MB。|請檢查圖片。支援 PNG、JPG、WebP，每張最大 12 MB。|Confira a imagem. Selecione PNG, JPG ou WebP de até 12 MB cada.
+이미지는 최대 3장까지 첨부할 수 있습니다.|Attach up to 3 images.|最多可附加 3 张图片。|最多可附加 3 張圖片。|Anexe até 3 imagens.
+이미지를 접수할 수 없습니다. 잠시 후 다시 시도하거나 GitHub에서 직접 첨부해 주세요.|Unable to accept images. Try again later or attach them directly on GitHub.|无法接收图片。请稍后重试或直接在 GitHub 上传。|無法接收圖片。請稍後重試或直接在 GitHub 上傳。|Não foi possível receber as imagens. Tente mais tarde ou anexe diretamente no GitHub.
+이미지도 공개됩니다. 개인 정보를 가려 주세요. 첨부 서버에는 90일간 보관됩니다.|Images are public. Hide personal details. The attachment server stores images for 90 days.|图片也将公开。请遮盖个人信息。附件服务器将保存图片 90 天。|圖片也會公開。請遮蓋個人資訊。附件伺服器會保留圖片 90 天。|As imagens serão públicas. Oculte dados pessoais. O servidor de anexos guarda as imagens por 90 dias.
+이미지는 비회원 신고에만 포함됩니다. GitHub에서 직접 작성할 때는 웹사이트에서 첨부해 주세요.|Images are only included in guest reports. For direct submissions, attach them on GitHub.|图片仅随免登录报告发送。直接在 GitHub 提交时请在网站上添加图片。|圖片僅隨免登入回報傳送。直接在 GitHub 提交時請在網站上附加圖片。|As imagens só são incluídas no envio sem conta. Se enviar pelo GitHub, anexe as imagens no site.
