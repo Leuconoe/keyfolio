@@ -259,11 +259,11 @@ impl Editor {
         items: &[Item],
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let mut history = Vec::new();
-        if item.category == Category::Keyboard
-            && let Some(id) = item.id
-        {
+        if let Some(id) = item.id {
             item.gallery = crate::gallery::load(db, id)?;
-            history = db.history(id)?;
+            if item.category == Category::Keyboard {
+                history = db.history(id)?;
+            }
         }
         let photo = match item.id {
             Some(id) => db.photo(id)?,
@@ -414,14 +414,14 @@ impl Editor {
             ))
         }) {
             Ok((texture, bytes)) => {
-                if self.item.category == Category::Keyboard
-                    && let Some(old) = self.photo.take()
-                {
-                    self.item.gallery.insert(0, old);
+                if self.photo.is_some() {
+                    self.item.gallery.push(bytes);
+                    self.photo_index = self.item.gallery.len();
+                } else {
+                    self.photo = Some(bytes);
+                    self.photo_index = 0;
                 }
-                self.photo_index = 0;
                 self.preview = Some(texture);
-                self.photo = Some(bytes);
                 self.notice.clear();
                 self.error.clear();
             }
@@ -490,23 +490,12 @@ impl Editor {
                         ui.image((tex.id(), size * (360. / size.max_elem())));
                     });
             }
-            let board = self.item.category == Category::Keyboard;
-            if ui
-                .button(if self.preview.is_some() && !board {
-                    tr("사진 변경")
-                } else {
-                    tr("+ 사진 추가")
-                })
-                .clicked()
+            if ui.button(tr("+ 사진 추가")).clicked()
+                && let Some(paths) = rfd::FileDialog::new()
+                    .add_filter(tr("이미지"), &["png", "jpg", "jpeg", "webp"])
+                    .pick_files()
             {
-                let picker = rfd::FileDialog::new()
-                    .add_filter(tr("이미지"), &["png", "jpg", "jpeg", "webp"]);
-                let paths = if board {
-                    picker.pick_files().unwrap_or_default()
-                } else {
-                    picker.pick_file().into_iter().collect()
-                };
-                for path in paths.into_iter().rev() {
+                for path in paths {
                     self.set_photo(
                         ui.ctx(),
                         image::open(path)
@@ -646,12 +635,6 @@ impl Editor {
                         self.link_caps = false;
                         self.link_switches = false;
                         i.cap_links.clear();
-                        i.gallery.clear();
-                        self.photo_index = 0;
-                        self.preview = self
-                            .photo
-                            .as_ref()
-                            .and_then(|p| home::texture(ui.ctx(), "photo", p).ok());
                         i.color.clear();
                         i.switch_name.clear();
                         self.error.clear();

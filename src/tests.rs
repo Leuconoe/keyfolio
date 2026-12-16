@@ -2,6 +2,30 @@ use super::*;
 use model::parse_price;
 
 #[test]
+fn every_category_keeps_its_cover_and_gallery() {
+    let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let ctx = Context::default();
+    let cover = photo::encode(image::DynamicImage::new_rgb8(2, 1)).unwrap();
+    let extra = photo::encode(image::DynamicImage::new_rgb8(1, 2)).unwrap();
+    for category in Category::ALL {
+        let mut item = Item::new(category);
+        item.name = category.label().into();
+        item.gallery.push(extra.clone());
+        let id = db.save(&item, Some(&cover)).unwrap();
+        let mut items = db.load().unwrap();
+        let mut editor = Editor::new(&ctx, items.remove(0), &db, &items).unwrap();
+        assert_eq!(db.photo(id).unwrap().as_ref(), Some(&cover));
+        assert_eq!(editor.item.gallery, item.gallery);
+        editor.item.gallery[0] = cover.clone();
+        db.save(&editor.item, Some(&extra)).unwrap();
+        assert_eq!(db.photo(id).unwrap().as_ref(), Some(&extra));
+        assert_eq!(gallery::load(&db, id).unwrap(), editor.item.gallery);
+        db.delete(id).unwrap();
+        assert!(gallery::load(&db, id).unwrap().is_empty());
+    }
+}
+
+#[test]
 fn purchase_dates_are_optional_searchable_and_validated() {
     let mut item: Item = serde_json::from_str(
         r#"{"category":"Switch","name":"Sample","quantity":1,"currency":"KRW"}"#,

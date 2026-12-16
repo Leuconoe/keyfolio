@@ -9,6 +9,11 @@ on:
       - web/**
       - src/schema.sql
       - src/options.rs
+      - src/model.rs
+      - src/sheet_plan.rs
+      - src/sheet_photos.rs
+      - src/xlsx.rs
+      - src/xlsx/**
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -27,6 +32,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: 웹 Excel 가져오기 빌드 도구 준비
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          tool=wasm-bindgen-0.2.130-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$tool.tar.gz" -o tool.tar.gz
+          echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  tool.tar.gz" | sha256sum -c -
+          tar -xzf tool.tar.gz "$tool/wasm-bindgen"
+          echo "$PWD/$tool" >> "$GITHUB_PATH"
       - name: 소개 페이지와 웹 앱 테스트 및 빌드
         working-directory: web
         run: |

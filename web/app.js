@@ -209,6 +209,83 @@ function editor(item) {
   if (title) title.id = 'dialog-title'
 }
 
+function excel() {
+  dialog.close()
+  modal('Excel 가져오기', `
+    <p>Keyfolio에서 내보낸 XLSX 또는 카테고리별 시트를 선택하세요. 품목마다 삽입된 사진 한 장을 가져옵니다. 기존 품목은 변경하지 않습니다.</p>
+    <input type="file" id="xlsx" accept=".xlsx" aria-label="XLSX 파일 선택">
+    <p id="plan-summary" role="status"></p>
+    <label class="check" hidden><input type="checkbox" id="duplicates">중복 후보와 연결된 품목도 새로 추가</label>
+    <div id="preview"></div>`,
+    '<button id="apply-xlsx" class="primary" disabled>확인한 품목 추가</button>')
+  const input = $('#xlsx')
+  const apply = $('#apply-xlsx')
+  const duplicates = $('#duplicates')
+  const label = duplicates.parentElement
+  const summary = $('#plan-summary')
+  const preview = $('#preview')
+  const error = dialog.querySelector('.error')
+  let worker, plan
+  function show() {
+    const added = plan.rows.filter(row => !row.skip || duplicates.checked)
+    const count = added.filter(row => row.photo).length
+    summary.textContent = `추가 ${added.length}건 · 제외 ${plan.rows.length-added.length}건 · 대표 사진 ${count}장 · 오류 ${plan.errors.length}건`
+    label.hidden = !plan.rows.some(row => row.skip)
+    apply.disabled = !added.length || !!plan.errors.length
+    const lines = plan.errors.slice(0,100).map(message => '<p class="error">' + esc(message) + '</p>')
+    for (const row of plan.rows) {
+      const state = row.skip && !duplicates.checked ? '제외' : '추가'
+      const item = row.item
+      const text = [row.source, categories[item.category], name(item) + ' × ' + item.quantity,
+        price(item), item.purchase_date].filter(Boolean).join(' · ')
+      lines.push(`<p><strong>${state}</strong> · ${esc(text)}</p>`)
+    }
+    preview.innerHTML = lines.join('')
+  }
+  duplicates.onchange = show
+  input.onchange = () => {
+    worker?.terminate()
+    plan = null
+    label.hidden = apply.disabled = true
+    duplicates.checked = false
+    error.textContent = summary.textContent = preview.textContent = ''
+    const file = input.files[0]
+    if (!file) return
+    if (file.size > 128 * 1024 * 1024) {
+      error.textContent = '128 MiB 이하의 XLSX 파일을 선택해 주세요.'
+      return
+    }
+    summary.textContent = '파일을 읽고 있습니다…'
+    worker = new Worker('./import-worker.js',{type:'module'})
+    worker.onmessage = ({data}) => { worker.terminate(); plan = data; show() }
+    worker.onerror = () => { worker.terminate(); summary.textContent = '파일을 읽을 수 없습니다.' }
+    worker.postMessage({ file, items })
+  }
+  const busy = event => event.preventDefault()
+  function lock(value) {
+    input.disabled = duplicates.disabled = apply.disabled = dialog.querySelector('[data-close]').disabled = value
+    if (value) dialog.addEventListener('cancel',busy)
+    else dialog.removeEventListener('cancel',busy)
+  }
+  apply.onclick = async () => {
+    lock(true)
+    try {
+      const n = await db.importSheet(plan,duplicates.checked)
+      lock(false)
+      dialog.close()
+      refresh()
+      notify(`${n}개 품목을 추가했습니다.`)
+    } catch (e) { lock(false); error.textContent = e.message }
+  }
+  // 설정창을 닫은 직후에도 close 이벤트가 전달될 수 있다.
+  const cleanup = () => {
+    if (dialog.open && input.isConnected) return
+    worker?.terminate()
+    dialog.removeEventListener('close',cleanup)
+  }
+  dialog.addEventListener('close',cleanup)
+}
+
 function storage() {
   if (!db) return
   modal('설정 및 데이터 관리', `
@@ -217,6 +294,7 @@ function storage() {
     <p class="muted">통화별 합계만 숨깁니다. 개별 품목의 구매가는 계속 표시됩니다.</p>
     <h3>이 브라우저에 ${items.length}개 품목이 있습니다.</h3>
     <p>데이터는 이 기기의 브라우저에 저장됩니다. 다른 기기나 데스크톱 앱과 자동으로 동기화되지 않습니다.</p>
+    <button id="excel">Excel 가져오기</button>
     <h3>SQLite 백업</h3>
     <p>사진과 구매 내역, 메모, 가져온 데스크톱 설정도 포함됩니다. 개인 폴더에 보관하세요.</p>
     <button id="download">DB 내보내기</button>
@@ -225,6 +303,7 @@ function storage() {
     <input id="file" type="file" accept=".sqlite3,.db,.sqlite" aria-label="가져올 SQLite 파일">
     <p><a href="../" target="_blank" rel="noopener">데스크톱 버전 안내 ↗</a> · <a href="sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js 라이선스</a></p>`,
     '<button class="primary" id="import" disabled>DB 가져오기</button>')
+  $('#excel').onclick = excel
   $('#hide-totals').onchange = event => {
     hidePurchaseTotals = event.target.checked
     if (page === 'purchases') render()
@@ -317,6 +396,9 @@ async function start() {
     if (button.id === 'reset') { search.value = group.value = ''; render() }
   })
 }
-start().catch(e => {
-  $('#loading').textContent = '컬렉션을 열 수 없습니다. 브라우저의 사이트 저장 권한을 확인해 주세요. ' + e.message
-})
+// 지연 로드한 SQLite 스크립트가 준비된 뒤 초기화한다.
+document.addEventListener('DOMContentLoaded', () => {
+  start().catch(e => {
+    $('#loading').textContent = '컬렉션을 열 수 없습니다. 브라우저의 사이트 저장 권한을 확인해 주세요. ' + e.message
+  })
+}, {once:true})

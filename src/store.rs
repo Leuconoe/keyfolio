@@ -187,7 +187,11 @@ impl Store {
         Ok(id)
     }
 
-    fn save_item(tx: &rusqlite::Transaction<'_>, item: &Item, photo: Option<&[u8]>) -> Result<i64> {
+    pub(crate) fn save_item(
+        tx: &rusqlite::Transaction<'_>,
+        item: &Item,
+        photo: Option<&[u8]>,
+    ) -> Result<i64> {
         item.validate()?;
         // 부품을 다른 키보드로 옮기면 기존 키보드와 새 키보드 양쪽이 바뀐다.
         // 기록 기능 도입 전의 구성도 잃지 않도록 변경 전에 한 번 보존한다.
@@ -248,10 +252,11 @@ impl Store {
             }
             tx.execute("INSERT INTO mounts VALUES (?,?,?)", [b, s, n])?;
         }
+        // 기존 gallery.board 열은 모든 분류의 items.id를 참조한다.
+        crate::gallery::save(tx, id, item)?;
         // 키캡 쪽에서는 연결을 조회만 한다. 키보드에서만 관계를 갱신한다.
         if item.category == Category::Keyboard {
             boards.insert(id);
-            crate::gallery::save(tx, id, item)?;
             if item.cap_links.len() > 1 {
                 return Err("키캡 한 세트를 선택해 주세요.".into());
             }

@@ -91,6 +91,7 @@ pub struct Settings {
     tab: usize,
     report: report::Report,
     transfer: transfer::Transfer,
+    excel: crate::sheet_import::Import,
     drive: drive::Drive,
     manual: bool,
     code: String,
@@ -162,7 +163,11 @@ impl Settings {
                         ui.checkbox(&mut pref.auto_photo,tr("KeyLab DB 제품 사진 함께 가져오기"));
                         ui.label(tr("변경한 설정은 자동으로 저장됩니다."));
                     }
-                    1=>self.transfer.show(ui,items,store),
+                    1=>{
+                        restored=self.excel.show(ui,items,store);
+                        ui.separator();
+                        if !restored { self.transfer.show(ui,items,store); }
+                    },
                     2=>{
                         let prior=pref.folder.clone();
                         restored=self.drive.show(ui,store,&mut pref.folder);
@@ -199,6 +204,9 @@ impl Settings {
         });
         if modal.should_close() {
             self.open = false;
+        }
+        if !self.open || self.tab != 1 {
+            self.excel = Default::default();
         }
         restored
     }
