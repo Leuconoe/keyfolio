@@ -1,47 +1,15 @@
-//! KeyLab DB의 개별 스위치 링크 또는 영어 상세 페이지에서 복사한 텍스트를 읽는다.
+//! KeyLab DB 영문 상세 페이지에서 복사한 본문과 HTML만 사용한다.
 use crate::{
     model::{Category, Item},
     photo,
 };
 use reqwest::{blocking::Client, redirect::Policy};
 use scraper::{Html, Selector};
-use std::{io::Read, time::Duration};
+use std::time::Duration;
 
 const LIMIT: usize = 3 * 1024 * 1024;
-const COPY_HINT: &str = "영문 상세 페이지 전체를 복사해 같은 칸에 붙여넣어 주세요.";
-const BAD_LINK: &str =
-    "KeyLab DB의 개별 스위치 링크가 필요합니다. 목록에서 제품을 열어 주소를 복사해 주세요.";
-
-// 붙여넣은 쿼리, 추적 매개변수, 주소 조각은 요청이나 저장에 포함하지 않는다.
-pub fn product_url(input: &str) -> Result<String, String> {
-    let path = input
-        .strip_prefix("https://www.keylabdb.com/")
-        .or_else(|| input.strip_prefix("https://keylabdb.com/"))
-        .ok_or(BAD_LINK)?;
-    let mut parts = path
-        .split(['?', '#'])
-        .next()
-        .unwrap_or("")
-        .trim_end_matches('/')
-        .split('/');
-    let id = match (parts.next(), parts.next(), parts.next(), parts.next()) {
-        (Some("en" | "ja" | "ko"), Some("switch"), Some(id), None) => id,
-        (Some("switch"), Some(id), None, None) => id,
-        _ => return Err(BAD_LINK.into()),
-    };
-    if id.len() != 36
-        || !id.bytes().enumerate().all(|(index, ch)| match index {
-            8 | 13 | 18 | 23 => ch == b'-',
-            _ => ch.is_ascii_hexdigit(),
-        })
-    {
-        return Err(BAD_LINK.into());
-    }
-    Ok(format!("https://www.keylabdb.com/en/switch/{id}"))
-}
-
-/// 네트워크가 필요한 경우에도 사용자 요청당 제품 페이지 한 건만 조회한다.
-/// GUI 스레드 외부에서 호출해야 한다.
+const COPY_HINT: &str =
+    "KeyLab DB 영문 상세 페이지 본문을 클릭하고 Ctrl+A, Ctrl+C로 복사해 주세요.";
 pub struct Imported {
     pub item: Item,
     pub photo: Option<Vec<u8>>,
@@ -65,19 +33,23 @@ pub fn clipboard_html(text: &str) -> Option<String> {
     let mut html = Vec::new();
     raw::get_vec(format, &mut html).ok()?;
     let html = String::from_utf8_lossy(&html).into_owned();
-    source(&html)?;
+    let source = html
+        .lines()
+        .take(12)
+        .find_map(|line| line.strip_prefix("SourceURL:"))?;
+    let url = reqwest::Url::parse(source.trim()).ok()?;
+    if url.scheme() != "https"
+        || !matches!(url.host_str(), Some("www.keylabdb.com" | "keylabdb.com"))
+        || !url.path().contains("/switch/")
+    {
+        return None;
+    }
     Some(html)
 }
 
 #[cfg(not(windows))]
 pub fn clipboard_html(_: &str) -> Option<String> {
     None
-}
-
-fn source(html: &str) -> Option<String> {
-    html.lines()
-        .take(12)
-        .find_map(|line| product_url(line.strip_prefix("SourceURL:")?.trim()).ok())
 }
 
 fn client() -> Result<Client, String> {
@@ -104,45 +76,12 @@ pub fn import(input: &str, clip: Option<&str>, with_photo: bool) -> Result<Impor
     if input.len() > LIMIT {
         return Err("입력 내용이 너무 큽니다.".into());
     }
-    if input.contains(['\n', '\r']) {
-        let html = clip.unwrap_or_default();
-        let mut item = from_html(html).or_else(|_| from_text(input, None))?;
-        if let Some(url) = input
-            .lines()
-            .next()
-            .and_then(|line| product_url(line.trim()).ok())
-            .or_else(|| source(html))
-        {
-            item.extra.push(("KeyLab DB".into(), url));
-        }
-        return Ok(finish(item, html, with_photo));
+    if !input.contains(['\n', '\r', '\t']) {
+        return Err(COPY_HINT.into());
     }
-    let url = product_url(input)?;
-    let client = client()?;
-    let response = client
-        .get(&url)
-        .send()
-        .map_err(|_| format!("KeyLab DB 연결 실패. {COPY_HINT}"))?;
-    if response.status().as_u16() == 429 {
-        return Err("KeyLab DB가 직접 요청을 제한했습니다 (429). 제품 페이지 열기 → Ctrl+A, Ctrl+C → 복사한 페이지 가져오기를 눌러 주세요.".into());
-    }
-    if !response.status().is_success() {
-        return Err(format!(
-            "KeyLab DB 응답 오류 ({}). {COPY_HINT}",
-            response.status().as_u16()
-        ));
-    }
-    let mut html = String::new();
-    response
-        .take(LIMIT as u64 + 1)
-        .read_to_string(&mut html)
-        .map_err(|_| format!("응답을 읽을 수 없습니다. {COPY_HINT}"))?;
-    if html.len() > LIMIT {
-        return Err(format!("응답이 너무 큽니다. {COPY_HINT}"));
-    }
-    let mut item = from_html(&html)?;
-    item.extra.push(("KeyLab DB".into(), url));
-    Ok(finish(item, &html, with_photo))
+    let html = clip.unwrap_or_default();
+    let item = from_html(html).or_else(|_| from_text(input, None))?;
+    Ok(finish(item, html, with_photo))
 }
 
 fn from_html(html: &str) -> Result<Item, String> {
@@ -290,30 +229,24 @@ fn read_specs(item: &mut Item, lines: &[&str]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn fetch(text: &str) -> Result<Item, String> {
+    fn parse_copy(text: &str) -> Result<Item, String> {
         import(text, None, false).map(|v| v.item)
     }
-    const REZE: &str = "https://www.keylabdb.com/en/switch/ecee6160-e78c-4d17-a19a-9e8dc46bba14";
     #[test]
-    fn accepts_only_product_links() {
-        assert_eq!(
-            product_url(&format!("{REZE}/?tracking=1#id")).unwrap(),
-            REZE
+    fn refuses_link_without_clipboard_content() {
+        assert!(
+            import(
+                "https://www.keylabdb.com/en/switch/ecee6160-e78c-4d17-a19a-9e8dc46bba14",
+                None,
+                true
+            )
+            .is_err()
         );
-        for input in [
-            "http://www.keylabdb.com/en/switch/foo",
-            "https://www.keylabdb.com/en/switches",
-            "https://www.keylabdb.com@bad.example/en/switch/foo",
-            "https://www.keylabdb.com/en/switch/../",
-        ] {
-            assert!(product_url(input).is_err());
-        }
-        assert!(product_url(&REZE.replace("keylabdb.com", "keylabdb.com.example")).is_err());
     }
     #[test]
     fn parses_copied_page() {
         let input = "Previous\nNext\nHMX\nHmx Reze\nStandard Profile Tactile 5\nSpecifications\nActuation Force\r\n35±2g\nBottom Out Force\t45±2g\nType\nTactile\nStem Material\nH2\nVendor Information\n4.2 USD";
-        let item = fetch(input).unwrap();
+        let item = parse_copy(input).unwrap();
         assert_eq!(
             (&*item.name, &*item.maker, &*item.variant, &*item.bottom_out),
             ("Hmx Reze", "HMX", "35±2", "45±2")
@@ -321,8 +254,6 @@ mod tests {
         assert_eq!(item.subgroup, "Tactile");
         assert_eq!(item.price, None);
         assert!(item.matches("H2"));
-        let with_source = fetch(&format!("{REZE}?x=1\n{input}")).unwrap();
-        assert!(with_source.extra.iter().any(|(_, v)| v == REZE));
     }
     #[test]
     fn parses_html_and_missing_force() {
@@ -332,12 +263,5 @@ mod tests {
         assert!(item.bottom_out.is_empty());
         assert_eq!(item.spec, "Tactile");
         assert!(from_html("<h1>Verification required</h1>").is_err());
-    }
-    #[test]
-    #[ignore = "사용자가 요청한 실제 HTTP 연결을 수동으로 검사"]
-    fn live_keylab() {
-        let item = fetch(REZE).unwrap();
-        assert!(item.name.contains("Reze"));
-        assert!(item.variant.starts_with("35"));
     }
 }

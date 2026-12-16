@@ -33,10 +33,8 @@ pub struct Editor {
     snapshot: crate::gallery::Snapshot,
     photo_index: usize,
     pub options: crate::gallery::Options,
-    source: String,
     pending: Option<std::sync::mpsc::Receiver<Result<Imported, String>>>,
     imported: bool,
-    clip: Option<String>,
     pub auto_photo: bool,
     notice: String,
     pub read_only: bool,
@@ -193,7 +191,6 @@ impl Editor {
             options: [true; 10],
             part_filter: String::new(),
             currency_manual: !CURRENCIES.contains(&item.currency.as_str()),
-            clip: None,
             auto_photo: true,
             notice: String::new(),
             read_only: false,
@@ -206,18 +203,16 @@ impl Editor {
             confirm: false,
             error: String::new(),
             link_filter: String::new(),
-            source: String::new(),
             pending: None,
             imported: false,
         })
     }
 
-    fn start_import(&mut self, ctx: &Context) {
+    fn start_import(&mut self, ctx: &Context, input: String) {
         self.error.clear();
         self.notice.clear();
         self.imported = false;
-        let input = self.source.clone();
-        let html = self.clip.clone();
+        let html = switch_import::clipboard_html(&input);
         let photo = self.auto_photo && self.photo.is_none();
         let ctx = ctx.clone();
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -237,8 +232,6 @@ impl Editor {
                         Ok(data) => {
                             self.item.fill_specs(data.item);
                             self.imported = true;
-                            self.source.clear();
-                            self.clip = None;
                             if self.photo.is_none() && self.auto_photo {
                                 if let Some(bytes) = data.photo {
                                     self.set_photo(ui.ctx(), Ok(bytes));
@@ -258,63 +251,33 @@ impl Editor {
                 }
             }
         }
-        ui.add_enabled_ui(self.pending.is_none(), |ui| {
-            ui.horizontal(|ui| {
-                ScrollArea::vertical()
-                    .id_salt("source")
-                    .max_width(454.)
-                    .max_height(56.)
-                    .show(ui, |ui| {
-                        let edit = ui.add(
-                            TextEdit::multiline(&mut self.source)
-                                .desired_rows(2)
-                                .desired_width(427.)
-                                .hint_text("KeyLab DB 제품 링크 또는 영문 상세 페이지 본문"),
-                        );
-                        if edit.changed() {
-                            self.clip = None;
-                            self.error.clear();
-                            self.imported = false;
-                            if self.source.contains('\n')
-                                && ui.input(|i| {
-                                    i.events.iter().any(|e| matches!(e, Event::Paste(_)))
-                                })
-                            {
-                                self.clip = switch_import::clipboard_html(&self.source);
-                            }
-                        }
-                    });
-                if ui
-                    .add_enabled(!self.source.trim().is_empty(), primary("빈칸 자동 입력"))
-                    .clicked()
-                {
-                    self.start_import(ui.ctx());
-                }
+        ui.label(
+            RichText::new("KeyLab DB 영문 제품 페이지에서 Ctrl+A → Ctrl+C로 본문을 복사하세요.")
+                .color(MUTED),
+        );
+        if self.pending.is_none() {
+            let mut content=ui.input_mut(|i|{
+                let pos=i.events.iter().position(|e|matches!(e,Event::Paste(text)
+                    if text.contains("Specifications") && text.contains('\n') &&
+                    (text.contains("Actuation Force")||text.contains("Profile Information")||text.contains("Bottom Out Force"))))?;
+                if let Event::Paste(text)=i.events.remove(pos){Some(text)}else{None}
             });
             ui.horizontal(|ui| {
-                if ui.button("복사한 페이지 가져오기").clicked() {
-                    match arboard::Clipboard::new().and_then(|mut cb| cb.get_text()) {
-                        Ok(text) if text.trim().contains('\n') => {
-                            self.clip = switch_import::clipboard_html(&text);
-                            self.source = text;
-                            self.start_import(ui.ctx());
-                        }
-                        _ => {
-                            self.error =
-                                "영문 제품 페이지에서 Ctrl+A, Ctrl+C로 본문을 복사해 주세요.".into()
-                        }
+                if ui.add(primary("복사한 사양 붙여넣기  Ctrl+V")).clicked() {
+                    content = arboard::Clipboard::new()
+                        .and_then(|mut cb| cb.get_text())
+                        .ok();
+                    if content.is_none() {
+                        self.error = "먼저 제품 페이지 전체를 복사해 주세요.".into();
                     }
-                }
-                if let Ok(url) = switch_import::product_url(self.source.trim())
-                    && !self.source.trim().contains('\n')
-                    && ui.button("제품 페이지 열기").clicked()
-                {
-                    ui.ctx().open_url(OpenUrl::new_tab(url));
                 }
                 ui.checkbox(&mut self.auto_photo, "제품 사진 포함")
                     .on_hover_text("지원하는 판매자 사이트에서 대표 사진을 내려받습니다.");
             });
-        });
+            if let Some(input) = content {
+                self.start_import(ui.ctx(), input);
+            }
+        }
         if self.pending.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
@@ -554,8 +517,6 @@ impl Editor {
                         let i = &mut self.item;
                         self.pending = None;
                         self.imported = false;
-                        self.source.clear();
-                        self.clip = None;
                         self.bundled = false;
                         self.link_caps = false;
                         self.link_switches = false;

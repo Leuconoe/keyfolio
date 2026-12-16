@@ -50,11 +50,12 @@ cargo build --release --locked
 
 ## KeyLab DB에서 스위치 사양 가져오기
 
-[KeyLab DB 스위치 목록](https://www.keylabdb.com/en/switches)에서 제품을 열고 [개별 제품 주소](https://www.keylabdb.com/en/switch/ecee6160-e78c-4d17-a19a-9e8dc46bba14)를 복사합니다. 스위치 등록 화면에 붙여 넣고 **빈칸 자동 입력**을 누릅니다. 품목명, 제조사, 타입, 압력과 추가 사양을 확인한 후 **저장**합니다. 실제 구매가는 직접 입력합니다.
+1. [KeyLab DB 스위치 목록](https://www.keylabdb.com/en/switches)에서 영문 제품 상세 페이지를 엽니다.
+2. 페이지 본문을 클릭한 뒤 `Ctrl+A`, `Ctrl+C`로 전체를 복사합니다.
+3. Keyfolio의 **소장품 등록 → 스위치**에서 **복사한 사양 붙여넣기**를 누르거나 `Ctrl+V`를 누릅니다.
+4. 이름과 제조사, 타입, 압력 등 빈칸에 채워진 사양을 확인합니다. 수량과 실제 구매가는 직접 입력해 저장합니다.
 
-`HTTP 429`가 나타나면 **제품 페이지 열기**를 누릅니다. 영문 상세 페이지에서 본문을 클릭하고 `Ctrl+A`, `Ctrl+C`로 전체를 복사한 뒤 앱에서 **복사한 페이지 가져오기**를 누릅니다. 일반 텍스트를 입력란에 붙여 넣고 **빈칸 자동 입력**을 눌러도 됩니다. 기존 값은 그대로 둡니다.
-
-**제품 사진 포함**을 켠 경우 제품 페이지나 Windows 클립보드의 HTML에 담긴 지원 판매자 이미지 주소에서 대표 사진을 가져옵니다. 사이트 응답이나 브라우저의 복사 형식에 따라 사진이 누락되면 사진을 우클릭해 **이미지 복사** 후 앱에서 **사진 붙여넣기**를 누르세요. 본문만 오프라인으로 처리하려면 제품 사진 포함을 끄세요.
+**제품 사진 포함**을 켜면 Windows 클립보드에 복사된 HTML에서 지원 판매자의 이미지 주소를 찾아 대표 사진을 내려받습니다. 사이트 응답이나 브라우저의 복사 형식에 따라 사진이 누락되면 사진을 우클릭해 **이미지 복사** 후 앱에서 **사진 붙여넣기**를 누르세요. 본문만 오프라인으로 처리하려면 제품 사진 포함을 끄세요.
 
 ## 설정과 연결
 
@@ -65,7 +66,8 @@ cargo build --release --locked
 | XLSX · Notion | [Excel 파일 저장과 Notion 연결](docs/notion.md). Notion에는 미리보기 후 수동으로 보냅니다. |
 | Google Drive | 데스크톱용 Drive의 개인 폴더를 선택합니다. [수동 백업·복원](docs/drive.md)과 [시작·종료 시 동기화](docs/autosync.md)를 지원합니다. |
 | 이슈 리포트 | [GitHub 이슈](https://github.com/Leuconoe/keyfolio/issues/new) 작성, 신고서 복사 또는 파일 저장을 지원합니다. 로그인 없는 접수는 운영자가 [Cloudflare Worker](docs/cloudflare.md)를 배포해야 합니다. |
-| 커피 한잔 사주기 | [마플샵 후원 페이지](https://marpple.shop/kr/pure_snow)를 엽니다. |
+
+로고 옆 **커피 한잔 사주기** 버튼으로 [마플샵 후원 페이지](https://marpple.shop/kr/pure_snow)를 열 수 있습니다. 창 너비가 좁으면 커피잔 아이콘만 표시됩니다.
 
 ## 데이터와 백업
 
@@ -84,7 +86,7 @@ Rust 2024 에디션과 egui/eframe, SQLite를 사용합니다. [요구사항과 
 | [editor.rs](src/editor.rs) | 등록과 수정, 사진, 장착 수량 |
 | [model.rs](src/model.rs) · [options.rs](src/options.rs) | 품목, 금액 처리와 사양 선택 목록 |
 | [store.rs](src/store.rs) | SQLite 저장과 재고 검증 |
-| [switch_import.rs](src/switch_import.rs) | KeyLab DB 링크 검증과 사양 추출 |
+| [switch_import.rs](src/switch_import.rs) | KeyLab DB 복사 본문에서 사양 추출 |
 
 ```powershell
 cargo fmt --check
@@ -94,6 +96,6 @@ cargo clippy --locked --all-targets -- -D warnings
 
 [GitHub Pages 소개 페이지](docs/index.html)는 정적 웹사이트입니다. 앱은 Windows x64에서 테스트했습니다. 웹 앱으로 옮길 때는 egui의 WebRunner와 함께 저장소, 파일 처리, 클립보드 및 외부 요청을 브라우저용으로 분리해야 합니다.
 
-기본 테스트는 외부 사이트에 접속하지 않습니다. 실제 KeyLab DB 연결은 `cargo test live_keylab -- --ignored`로 확인할 수 있습니다.
+테스트는 로컬에서 실행하며 실제 외부 서비스에 데이터를 보내지 않습니다.
 
 화면에 사용된 [Pretendard](https://github.com/orioncactus/pretendard) 글꼴은 [SIL Open Font License 1.1](assets/Pretendard-LICENSE.txt)을 따릅니다. 홈과 카테고리의 제품 이미지는 이 프로젝트용으로 생성한 예시입니다.
