@@ -1,13 +1,13 @@
 //! PNG에 표시한 키보드 한 대와 장착한 수량만 복원한다.
 use crate::{
     model::{Category, Item},
-    share_format::MAX,
     sheet_plan::{self, Preview},
     xlsx,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::io::Cursor;
 
+pub const MAX_SIZE: usize = 32 * 1024 * 1024;
 const INVALID: &str =
     "Keyfolio 스냅샷 정보를 읽을 수 없습니다. EXIF가 유지된 원본 PNG를 선택하세요.";
 const PREFIX: &[u8] = b"Keyfolio.snapshot.v1:";
@@ -66,13 +66,13 @@ fn parse(exif: &[u8]) -> Option<Build> {
 }
 
 pub fn open(bytes: &[u8], existing: &[Item]) -> Result<Preview, String> {
+    if bytes.len() > MAX_SIZE {
+        return Err("32 MiB 이하의 PNG 파일을 선택해 주세요.".into());
+    }
     read(bytes, existing).ok_or_else(|| INVALID.into())
 }
 
 fn read(bytes: &[u8], existing: &[Item]) -> Option<Preview> {
-    if bytes.len() > MAX {
-        return None;
-    }
     let mut decoder = png::Decoder::new_with_limits(
         Cursor::new(bytes),
         png::Limits {

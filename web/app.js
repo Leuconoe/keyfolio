@@ -2,7 +2,6 @@ import { openCollection } from './db.js'
 import { categories, money, escapeHTML as esc } from './shared.js'
 import { edit } from './editor.js'
 import { filterSpec, specKeywords } from './search.js'
-import { share } from './share.js'
 
 const $ = selector => document.querySelector(selector)
 const dialog = $('dialog')
@@ -224,25 +223,34 @@ function editor(item) {
   if (title) title.id = 'dialog-title'
 }
 
-function excel() {
+function importFile(snapshot) {
   dialog.close()
-  modal('Excel 가져오기', `
+  const instructions = snapshot ? `
+    <p>Keyfolio에서 저장한 원본 PNG를 선택하세요. 미리보기는 내 컬렉션을 변경하지 않습니다.</p>
+    <input type="file" id="snapshot-file" accept=".png" aria-label="PNG 파일 선택">` : `
     <p>Keyfolio에서 내보낸 XLSX 또는 카테고리별 시트를 선택하세요. 품목마다 삽입된 사진 한 장을 가져옵니다. 기존 품목은 변경하지 않습니다.</p>
     <p><a class="template" href="./Keyfolio-template.xlsx" download>엑셀 양식 다운로드</a></p>
     <p>양식의 소장품 시트에 품목명과 분류를 입력하세요. 작성 안내 시트에서 예시를 볼 수 있습니다.</p>
-    <input type="file" id="xlsx" accept=".xlsx" aria-label="XLSX 파일 선택">
+    <input type="file" id="xlsx" accept=".xlsx" aria-label="XLSX 파일 선택">`
+  modal(snapshot ? '스냅샷 가져오기' : 'Excel 가져오기', instructions + `
     <p id="plan-summary" role="status"></p>
     <label class="check" hidden><input type="checkbox" id="duplicates">중복 후보와 연결된 품목도 새로 추가</label>
     <div id="preview"></div>`,
-    '<button id="apply-xlsx" class="primary" disabled>확인한 품목 추가</button>')
-  const input = $('#xlsx')
-  const apply = $('#apply-xlsx')
+    '<button id="apply-import" class="primary" disabled>확인한 품목 추가</button>')
+  const input = dialog.querySelector('input[type=file]')
+  const apply = $('#apply-import')
   const duplicates = $('#duplicates')
   const label = duplicates.parentElement
   const summary = $('#plan-summary')
   const preview = $('#preview')
   const error = dialog.querySelector('.error')
-  let worker, plan
+  let worker, plan, cover
+  function clearPreview() {
+    worker?.terminate()
+    if (cover) URL.revokeObjectURL(cover)
+    cover = plan = null
+    preview.replaceChildren()
+  }
   function show() {
     const added = plan.rows.filter(row => !row.skip || duplicates.checked)
     const count = added.filter(row => row.photo).length
@@ -250,6 +258,14 @@ function excel() {
     label.hidden = !plan.rows.some(row => row.skip)
     apply.disabled = !added.length || !!plan.errors.length
     const lines = plan.errors.slice(0,100).map(message => '<p class="error">' + esc(message) + '</p>')
+    if (snapshot && !plan.errors.length) {
+      const board = plan.rows.find(row=>row.item.category==='Keyboard')
+      if (board.photo) {
+        cover ??= URL.createObjectURL(new Blob([board.photo],{type:'image/png'}))
+        lines.push(`<img class="snapshot-cover" src="${cover}" alt="키보드 대표 사진">`)
+      }
+      lines.push(`<h3>${esc(name(board.item))}</h3><dl>${specs(board.item).map(entry=>pair(...entry)).join('')}</dl>`)
+    }
     for (const row of plan.rows) {
       const state = row.skip && !duplicates.checked ? '제외' : '추가'
       const item = row.item
@@ -261,22 +277,21 @@ function excel() {
   }
   duplicates.onchange = show
   input.onchange = () => {
-    worker?.terminate()
-    plan = null
+    clearPreview()
     label.hidden = apply.disabled = true
     duplicates.checked = false
-    error.textContent = summary.textContent = preview.textContent = ''
+    error.textContent = summary.textContent = ''
     const file = input.files[0]
     if (!file) return
-    if (file.size > 128 * 1024 * 1024) {
-      error.textContent = '128 MiB 이하의 XLSX 파일을 선택해 주세요.'
+    if (file.size > (snapshot ? 32 : 128) * 1024 * 1024) {
+      error.textContent = snapshot ? '32 MiB 이하의 PNG 파일을 선택해 주세요.' : '128 MiB 이하의 XLSX 파일을 선택해 주세요.'
       return
     }
     summary.textContent = '파일을 읽고 있습니다…'
     worker = new Worker('./import-worker.js',{type:'module'})
     worker.onmessage = ({data}) => { worker.terminate(); plan = data; show() }
     worker.onerror = () => { worker.terminate(); summary.textContent = '파일을 읽을 수 없습니다.' }
-    worker.postMessage({ file, items })
+    worker.postMessage({ file, items, snapshot })
   }
   const busy = event => event.preventDefault()
   function lock(value) {
@@ -297,7 +312,7 @@ function excel() {
   // 설정창을 닫은 직후에도 close 이벤트가 전달될 수 있다.
   const cleanup = () => {
     if (dialog.open && input.isConnected) return
-    worker?.terminate()
+    clearPreview()
     dialog.removeEventListener('close',cleanup)
   }
   dialog.addEventListener('close',cleanup)
@@ -310,13 +325,13 @@ function settings() {
     <label class="check"><input type="checkbox" id="hide-totals" ${hidePurchaseTotals ? 'checked' : ''}>총 금액 숨김</label>
     <p class="muted">통화별 합계만 숨깁니다. 개별 품목의 구매가는 계속 표시됩니다.</p>
     <h3>데이터 관리</h3>
-    <div class="row"><button id="share">컬렉션 공유</button><button id="excel">Excel 가져오기</button>
+    <div class="row"><button id="snapshot">스냅샷 가져오기</button><button id="excel">Excel 가져오기</button>
       <button data-storage>DB 가져오기 · 내보내기 →</button></div>
     <p><a href="../" target="_blank" rel="noopener">데스크톱 버전 안내 ↗</a> · <a href="sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js 라이선스</a></p>`,
     '<button class="primary" id="done">완료</button>')
   $('#done').onclick = () => dialog.close()
-  $('#share').onclick = () => share({dialog,modal,db,items,specs,refresh,notify})
-  $('#excel').onclick = excel
+  $('#snapshot').onclick = () => importFile(true)
+  $('#excel').onclick = () => importFile(false)
   $('#hide-totals').onchange = event => {
     hidePurchaseTotals = event.target.checked
     if (page === 'purchases') render()
