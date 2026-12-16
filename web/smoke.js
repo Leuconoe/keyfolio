@@ -23,6 +23,24 @@ async function fits(page) {
       el.scrollWidth <= el.clientWidth + 1)), '화면 너비 초과')
 }
 try {
+  const hero = await browser.newPage({viewport:{width:375,height:812}})
+  const api = 'https://api.github.com/repos/Leuconoe/keyfolio/releases?*'
+  const install = {name:'Keyfolio-v1.0.0-windows-x64.zip', download_count:1234}
+  await hero.route(api, route => route.fulfill({json:[
+    {assets:[install, {name:install.name+'.sha256', download_count:5}]},
+    {assets:[{name:'Keyfolio-v0.3.0-macos-universal.zip', download_count:2}]},
+    {prerelease:true, assets:[install]},
+  ]}))
+  await hero.goto(new URL('../',base).href)
+  await hero.waitForSelector('#download-count')
+  assert.equal(await hero.textContent('#download-count'),'1,236회')
+  await fits(hero)
+  await hero.unroute(api)
+  await hero.route(api, route => route.fulfill({status:403}))
+  await hero.reload({waitUntil:'networkidle'})
+  assert.ok(await hero.isHidden('#download-count'))
+  assert.ok(await hero.isVisible('.hero a[href="#install"]'))
+  await hero.close()
   const page = await open(1280,800)
   await fits(page)
   await page.click('.cards a[href="#list/Switch"]')
