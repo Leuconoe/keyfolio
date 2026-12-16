@@ -144,7 +144,7 @@ dt{color:var(--muted)}
 #share-code{word-break:break-all}
 #share-file,#view-share{margin-top:10px}
 dialog[open]:has(#share-list article){max-height:min(94dvh,960px)}
-#share-status{scroll-margin-top:18px}
+#share-status{margin-top:24px;scroll-margin-top:14px}
 #share-list article{display:flex;gap:14px;align-items:center;border-top:1px solid var(--line);padding:11px 0;font-weight:500}
 #share-list img{border-radius:10px;width:26%;max-width:100px;aspect-ratio:4/3;object-fit:cover}
 #share-list small{color:#8b2f49}
@@ -204,7 +204,7 @@ dialog[open]:has(#share-list article){max-height:min(94dvh,960px)}
   dl{grid-template-columns:95px minmax(0,1fr)}
   #collection .button{font-size:.9rem;padding:10px 14px}
   .tools input{min-width:140px}
-  .tools:has(#group:not([hidden])) input{flex-basis:100%}
+  .tools:has(#group:not([hidden]),#spec-filter:not([hidden])) input{flex-basis:100%}
   #filters a{font-size:.89rem;padding:6px 9px}
   #summary{font-size:.9rem}
 }

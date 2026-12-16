@@ -39,7 +39,9 @@ Drive 동기화 보류|Drive sync paused|Drive 同步已暂停|Drive 同步已�
 액세서리·비품|Accessories|配件和耗材|配件與耗材|Acessórios
 전체|All|全部|全部|Todos
 모든 하위 분류|All subcategories|全部子类别|所有子類別|Todas as subcategorias
-이름, 제조사, 보관 위치 검색|Name, maker or location|名称、厂商或存放位置|名稱、廠商或存放位置|Nome, fabricante ou local
+이름, 제조사, 배열, 타입 검색|Name, maker, layout or type|名称、厂商、配列或类型|名稱、廠商、配列或類型|Nome, fabricante, layout ou tipo
+모든 배열|All layouts|全部配列|所有配列|Todos os layouts
+모든 스위치 타입|All switch types|全部轴体类型|所有軸體類型|Todos os tipos de switch
 검색 결과가 없습니다|No matching items|没有匹配项|找不到符合的項目|Nenhum resultado
 구매일자나 구매가를 입력한 품목이 없습니다|No items with a purchase date or price|暂无已填写购买日期或价格的藏品|沒有填寫購買日期或價格的收藏|Nenhum item com data ou preço de compra
 아직 등록된 소장품이 없습니다|Your collection is empty|还没有藏品|尚無收藏|Sua coleção está vazia
