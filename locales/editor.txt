@@ -69,12 +69,15 @@ KeyLab DB 열기 ↗|Open KeyLab DB ↗|打开 KeyLab DB ↗|開啟 KeyLab DB �
 값|Value|值|值|Valor
 제거|Remove|移除|移除|Remover
 + 사용자 항목 추가|+ Add custom field|+ 添加自定义字段|+ 新增自訂欄位|+ Adicionar campo personalizado
+사용자 항목|Custom fields|自定义字段|自訂欄位|Campos personalizados
 연결할 키캡 세트를 선택해 주세요.|Select a keycap set to link.|请选择要关联的键帽套装。|請選擇要連結的鍵帽組。|Selecione um jogo de teclas para vincular.
 연결할 스위치 수량을 입력하거나 스위치 연결을 해제해 주세요.|Enter the number of installed switches or turn off switch linking.|请输入安装的轴体数量，或取消轴体关联。|請輸入安裝的軸體數量，或取消軸體連結。|Informe a quantidade de switches instalados ou desative o vínculo.
 제조사 / 작가|Manufacturer / artist|制造商 / 作者|製造商 / 作者|Fabricante / artista
 구분|Type|类别|類型|Tipo
 재고|Stock|库存|庫存|Estoque
 구매처|Seller|商家|賣家|Vendedor
+구매일자|Purchase date|购买日期|購買日期|Data da compra
+구매일자를 확인해 주세요.|Check the purchase date.|请检查购买日期。|請檢查購買日期。|Verifique a data da compra.
 빌드 변경 이력|Build history|组装变更记录|組裝變更紀錄|Histórico de montagem
 연결된 소장품|Linked items|关联物品|已連結的物品|Itens vinculados
 공유용 스냅샷|Share snapshot|分享快照|分享快照|Compartilhar imagem

@@ -1,0 +1,177 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { IDBFactory } from 'fake-indexeddb';
+import initSqlJs from 'sql.js';
+import { openCollection } from './db.js';
+
+const SQL = await initSqlJs();
+const schema = await readFile(new URL('../src/schema.sql', import.meta.url), 'utf8');
+const open = () => openCollection(SQL, schema);
+const item = (category, name, quantity = 1) => ({ category, name, quantity, currency: 'KRW' });
+const board = item('Keyboard', '테스트 65');
+const images = [Uint8Array.of(0xff, 0xd8, 0xff), Uint8Array.of(1, 2, 3)];
+
+test.beforeEach(() => { globalThis.indexedDB = new IDBFactory(); });
+
+test('스위치 사용자 항목의 압력을 기본 칸으로 옮기고 다른 측정값은 보존한다', async () => {
+  const db = await open();
+  await db.save({...item('Switch','Linear'),extra:[
+    ['입력압', '35±2'], ['작동압 (gf)','35±2'], ['바닥압','45'], ['바닥압 (gf)','50'], ['스프링','20mm'],
+  ]});
+  const [sw] = db.items();
+  assert.equal(sw.variant, '35±2');
+  assert.equal(sw.bottom_out, '45');
+  assert.deepEqual(sw.extra, [['바닥압 (gf)','50'],['스프링','20mm']]);
+  db.close();
+});
+
+test('엑셀 파일 안의 ID를 새 ID로 변환하며 등록 중 오류가 생기면 전부 취소한다', async () => {
+  const db = await open();
+  const original = await db.save(item('Artisan','기존 품목'));
+  const plan = { errors:[], rows:[
+    {key:'1',item:item('Switch','리니어',90),photo:images[0],links:[],history:[]},
+    {key:'2',item:board,links:[['1',67]],history:[['2024-02-29 12:34:56','최초 구성']]},
+  ]};
+  assert.equal(await db.importSheet(plan),2);
+  const [kb,sw,old] = db.items();
+  assert.equal(old.id,original);
+  assert.equal(kb.mounted[sw.id],67);
+  assert.deepEqual(db.cover(sw.id),images[0]);
+  assert.equal(db.history(kb.id)[0].summary,'최초 구성');
+  const before = db.exportBytes();
+  plan.rows[1].links[0][1] = 91;
+  await assert.rejects(db.importSheet(plan), /초과/);
+  assert.deepEqual(db.exportBytes(),before);
+  db.close();
+});
+
+test('모든 분류에서 여러 사진을 저장하고 대표 사진을 바꿀 수 있다', async () => {
+  const db = await open();
+  for (const category of ['Keyboard','Switch','Keycaps','Artisan','Accessory']) {
+    const draft = item(category, category);
+    const id = await db.save(draft, images);
+    assert.deepEqual(db.photos(id), images);
+    await db.save({...draft, id}, [...images].reverse());
+    assert.deepEqual(db.cover(id), images[1]);
+    assert.deepEqual(db.photos(id)[1], images[0]);
+    await db.remove(id);
+    assert.deepEqual(db.photos(id), []);
+  }
+  db.close();
+});
+
+test('구매일자는 선택 사항이며 실제로 존재하는 날짜만 저장한다', async () => {
+  const db = await open();
+  await assert.rejects(db.save({...board, purchase_date:'2025-02-29'}), /구매일자/);
+  const id = await db.save({...board, purchase_date:'2024-02-29'});
+  assert.equal(db.items()[0].purchase_date, '2024-02-29');
+  await db.save({...board, id, purchase_date:''});
+  assert.equal(db.items()[0].purchase_date, '');
+  db.close();
+});
+
+test('장착과 잔여 재고, 사진 및 변경 이력이 브라우저 재실행 후 유지된다', async () => {
+  const db = await open();
+  const sw = await db.save({ ...item('Switch', '리니어', 90), subgroup: '저소음', price: 123456, currency: 'CNY' });
+  const caps = await db.save(item('Keycaps', '무각'));
+  const foam = await db.save(item('Accessory', '폼'));
+  const id = await db.save({ ...board, mounted: { [sw]: 67, [foam]: 1 }, cap_links: [caps] }, images);
+  assert.equal(db.history(id).length, 1);
+  await db.save({ ...db.items()[0], notes: '메모 변경' });
+  assert.equal(db.history(id).length, 1);
+  await db.save({ ...db.items().find(i => i.id === sw), name: '새 이름' });
+  db.close();
+  const copy = await open();
+  const [kb, mat, keycaps, switches] = copy.items();
+  assert.deepEqual(copy.groups('Switch'), ['저소음']);
+  assert.deepEqual(copy.photos(id), images);
+  assert.deepEqual(copy.cover(id), images[0]);
+  assert.equal(kb.hasPhoto, true);
+  assert.equal(switches.price, 123456);
+  assert.equal(switches.quantity - switches.mounted[id], 23);
+  assert.equal(mat.mounted[id], 1);
+  assert.deepEqual(keycaps.cap_links, [id]);
+  assert.deepEqual(kb.cap_links, [caps]);
+  assert.equal(copy.history(id).length, 2);
+  assert.match(copy.history(id)[0].summary, /스위치 새 이름 \(#1\) × 67개/);
+  assert.match(copy.history(id)[1].summary, /스위치 리니어/);
+  await copy.save({ ...kb, mounted: {}, cap_links: [] }, []);
+  assert.equal(copy.items()[0].hasPhoto, false);
+  assert.deepEqual(copy.photos(id), []);
+  await copy.remove(sw);
+  await copy.remove(id);
+  assert.deepEqual(copy.history(id), []);
+  assert.deepEqual(copy.groups('Switch'), ['저소음']);
+  copy.close();
+});
+
+test('과다 장착, 수량 축소, 연결 중 삭제, 정밀도 손실은 모두 원본을 보존한다', async () => {
+  const db = await open();
+  const sw = await db.save(item('Switch', '스위치', 90));
+  const caps = await db.save(item('Keycaps', '키캡'));
+  const id = await db.save({ ...board, mounted: { [sw]: 67 }, cap_links: [caps] });
+  const before = db.exportBytes();
+  await assert.rejects(db.save({ ...board, mounted: { [sw]: 24 } }), /초과/);
+  await assert.rejects(db.save({ ...board, cap_links: [caps] }), /초과/);
+  await assert.rejects(db.save({ ...db.items().at(-1), quantity: 66 }), /초과/);
+  await assert.rejects(db.save({ ...board, price: 2 ** 53 }), /금액/);
+  await assert.rejects(db.save({ ...board, currency: '원' }), /통화/);
+  for (const linked of [id, sw, caps]) await assert.rejects(db.remove(linked), /해제/);
+  assert.deepEqual(db.exportBytes(), before);
+  db.close();
+});
+
+test('데스크톱 SQLite 가져오기, 편집 후 다시 내보내기에서 설정과 사진을 유지한다', async () => {
+  const desktop = new SQL.Database();
+  desktop.run(schema);
+  desktop.run('INSERT INTO items(info,photo) VALUES(?,?)', [JSON.stringify(board), images[0]]);
+  desktop.run('INSERT INTO preferences VALUES(?,?)', ['ui', '{"currency":"USD"}']);
+  const db = await open();
+  await db.replace(desktop.export());
+  desktop.close();
+  await db.save({ ...db.items()[0], color: '흰색' });
+  const exported = new SQL.Database(db.exportBytes());
+  assert.equal(exported.exec('PRAGMA integrity_check')[0].values[0][0], 'ok');
+  assert.deepEqual(exported.exec('PRAGMA foreign_key_check'), []);
+  assert.equal(exported.exec('SELECT value FROM preferences')[0].values[0][0], '{"currency":"USD"}');
+  const [[json, image]] = exported.exec('SELECT info,photo FROM items')[0].values;
+  const data = JSON.parse(json);
+  assert.equal(data.color, '흰색');
+  for (const key of ['id', 'hasPhoto', 'mounted', 'cap_links']) assert.ok(!(key in data));
+  assert.deepEqual(image, images[0]);
+  exported.close();
+  db.close();
+});
+
+test('외부 DB, 손상된 파일, 추가 테이블과 트리거, 유효하지 않은 품목은 복원하지 않는다', async () => {
+  const db = await open();
+  await db.save(board);
+  const before = db.exportBytes();
+  await assert.rejects(db.replace(Uint8Array.of(9, 4)));
+  for (const sql of [
+    'CREATE TABLE unrelated(id)',
+    schema + 'CREATE TABLE extra(id)',
+    schema + 'CREATE TRIGGER extra AFTER INSERT ON items BEGIN SELECT 1; END;',
+    schema + "INSERT INTO items(info) VALUES('{}')",
+  ]) {
+    const other = new SQL.Database();
+    other.run(sql);
+    await assert.rejects(db.replace(other.export()), /백업/);
+    other.close();
+  }
+  assert.deepEqual(db.exportBytes(), before);
+  db.close();
+});
+
+test('다른 탭에서 뒤늦게 저장해도 최근 변경이 보존된다', async () => {
+  const [first, second] = await Promise.all([open(), open()]);
+  const original = second.exportBytes();
+  await first.save(board);
+  await assert.rejects(second.save(item('Artisan', '고양이')), /새로고침/);
+  await assert.rejects(second.replace(original), /새로고침/);
+  const reopened = await open();
+  assert.deepEqual(reopened.items(), first.items());
+  assert.deepEqual(second.items(), []);
+  for (const db of [first, second, reopened]) db.close();
+});

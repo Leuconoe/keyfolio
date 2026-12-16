@@ -1,15 +1,20 @@
 [package]
 name = "keyfolio"
-version = "0.2.5"
+version = "0.3.0"
 edition = "2024"
 
 [dependencies]
+calamine = "0.40"
+quick-xml = "0.42"
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 blake3 = "1"
 ab_glyph = "0.2"
 rust_xlsxwriter = "0.106"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
 scraper = "0.24"
 eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "wgpu", "clipboard", "links", "x11", "wayland"] }
+egui_extras = { version = "0.38.1", default-features = false, features = ["datepicker"] }
+jiff = "1"
 arboard = "3.7"
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

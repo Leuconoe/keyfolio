@@ -2,6 +2,51 @@ use super::*;
 use model::parse_price;
 
 #[test]
+fn every_category_keeps_its_cover_and_gallery() {
+    let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let ctx = Context::default();
+    let cover = photo::encode(image::DynamicImage::new_rgb8(2, 1)).unwrap();
+    let extra = photo::encode(image::DynamicImage::new_rgb8(1, 2)).unwrap();
+    for category in Category::ALL {
+        let mut item = Item::new(category);
+        item.name = category.label().into();
+        item.gallery.push(extra.clone());
+        let id = db.save(&item, Some(&cover)).unwrap();
+        let mut items = db.load().unwrap();
+        let mut editor = Editor::new(&ctx, items.remove(0), &db, &items).unwrap();
+        assert_eq!(db.photo(id).unwrap().as_ref(), Some(&cover));
+        assert_eq!(editor.item.gallery, item.gallery);
+        editor.item.gallery[0] = cover.clone();
+        db.save(&editor.item, Some(&extra)).unwrap();
+        assert_eq!(db.photo(id).unwrap().as_ref(), Some(&extra));
+        assert_eq!(gallery::load(&db, id).unwrap(), editor.item.gallery);
+        db.delete(id).unwrap();
+        assert!(gallery::load(&db, id).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn purchase_dates_are_optional_searchable_and_validated() {
+    let mut item: Item = serde_json::from_str(
+        r#"{"category":"Switch","name":"Sample","quantity":1,"currency":"KRW"}"#,
+    )
+    .unwrap();
+    assert!(item.purchase_date.is_empty());
+    let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    for date in ["2023-02-29", "2024-04-31", "2024-1-1", "0000-01-01"] {
+        item.purchase_date = date.into();
+        assert!(db.save(&item, None).is_err());
+    }
+    item.purchase_date = "2024-02-29".into();
+    db.save(&item, None).unwrap();
+    let mut saved = db.load().unwrap().remove(0);
+    assert!(saved.matches("2024-02"));
+    saved.purchase_date.clear();
+    db.save(&saved, None).unwrap();
+    assert!(db.load().unwrap()[0].purchase_date.is_empty());
+}
+
+#[test]
 fn money_is_exact_and_round_trips() {
     for (input, formatted) in [
         ("12345.60", "12,345.6"),
@@ -17,6 +62,31 @@ fn money_is_exact_and_round_trips() {
     for invalid in ["1,00", "-12", "2.12555", "1.2.3", "1e4"] {
         assert!(parse_price(invalid).is_err());
     }
+}
+
+#[test]
+fn switch_pressures_reuse_existing_user_fields_without_losing_conflicts() {
+    let mut store = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    let mut sw = Item::new(Category::Switch);
+    sw.name = "Linear".into();
+    sw.extra = vec![
+        ("입력압".into(), "35±2".into()),
+        ("작동압 (gf)".into(), "35±2".into()),
+        ("바닥압".into(), "45".into()),
+        ("스프링".into(), "20mm".into()),
+    ];
+    store.save(&sw, None).unwrap();
+    let mut read = store.load().unwrap().remove(0);
+    assert_eq!(read.variant, "35±2");
+    assert_eq!(read.bottom_out, "45");
+    assert_eq!(read.extra, sw.extra[3..]);
+    read.extra.push(("바닥압 (gf)".into(), "50".into()));
+    read.normalize_switch_pressures();
+    assert_eq!(read.bottom_out, "45");
+    assert_eq!(read.extra[1].1, "50");
+    sw.category = Category::Keyboard;
+    sw.normalize_switch_pressures();
+    assert_eq!(sw.extra.len(), 4);
 }
 
 #[test]
@@ -97,7 +167,15 @@ fn home_navigation() {
 #[test]
 fn currency_and_display_preferences_persist() {
     let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+    db.0.execute(
+        "INSERT INTO preferences VALUES ('ui', ?)",
+        [r#"{"currency":"USD"}"#],
+    )
+    .unwrap();
     let mut pref = settings::Preferences::load(&db);
+    assert_eq!(pref.currency, "USD");
+    assert!(!pref.hide_purchase_totals);
+    pref.hide_purchase_totals = true;
     assert_eq!(pref.language, i18n::Language::Korean);
     pref.language = i18n::Language::Traditional;
     pref.view = views::View::Thumbnails;
@@ -108,6 +186,7 @@ fn currency_and_display_preferences_persist() {
     assert_eq!(loaded.language, i18n::Language::Traditional);
     assert_eq!(loaded.view, views::View::Thumbnails);
     assert_eq!(loaded.currency, "CNY");
+    assert!(loaded.hide_purchase_totals);
     assert!(!loaded.snapshot[3]);
     let mut switches = Item::new(Category::Switch);
     switches.name = "테스트".into();
