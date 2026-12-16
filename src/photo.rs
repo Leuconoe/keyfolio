@@ -99,6 +99,23 @@ pub fn download(client: &Client, url: Url) -> Result<Vec<u8>, String> {
     if data.len() as u64 > MAX {
         return Err("사진 용량 초과".into());
     }
+    encode_file(data, false)
+}
+
+pub fn report_file(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let mut data = Vec::new();
+    std::fs::File::open(path)
+        .map_err(|e| e.to_string())?
+        .take(12 * 1024 * 1024 + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| e.to_string())?;
+    if data.len() > 12 * 1024 * 1024 {
+        return Err("사진 용량 초과".into());
+    }
+    encode_file(data, true)
+}
+
+fn encode_file(data: Vec<u8>, rgba: bool) -> Result<Vec<u8>, String> {
     let mut decoder = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
@@ -107,7 +124,12 @@ pub fn download(client: &Client, url: Url) -> Result<Vec<u8>, String> {
     limits.max_image_height = Some(8192);
     limits.max_alloc = Some(128 * 1024 * 1024);
     decoder.limits(limits);
-    encode(decoder.decode().map_err(|e| e.to_string())?)
+    let img = decoder.decode().map_err(|e| e.to_string())?;
+    if rgba {
+        encode(DynamicImage::ImageRgba8(img.into_rgba8()))
+    } else {
+        encode(img)
+    }
 }
 
 #[cfg(test)]

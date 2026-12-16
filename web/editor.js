@@ -89,11 +89,11 @@ function parseSwitch(text) {
   return { name, maker: maker.endsWith('Next') ? '' : maker, spec, subgroup: spec, variant, bottom_out, extra }
 }
 
-async function compress(file) {
+export async function compress(file, edge=1280) {
   const bitmap = await createImageBitmap(file)
   const canvas = document.createElement('canvas')
   try {
-    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height))
+    const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height))
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)

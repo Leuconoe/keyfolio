@@ -10,6 +10,7 @@ on:
       - Cargo.toml
       - web/**
       - worker/index.mjs
+      - worker/images.mjs
       - worker/test.mjs
       - src/schema.sql
       - src/options.rs
