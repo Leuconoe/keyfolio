@@ -215,6 +215,7 @@ fn run(store: &mut Store, folder: &Path) -> drive::Result<String> {
     Ok("동기화 폴더에 새 사본을 저장했습니다. Drive 업로드 완료를 확인하세요.".into())
 }
 
+// 종료 오류가 다음 실행까지 보존되므로 상태 원문은 그대로 전달하고 표시 시점에 tr을 적용한다.
 pub fn sync(store: &mut Store, folder: &str) -> Result<String, String> {
     run(store, Path::new(folder)).map_err(|e| e.to_string())
 }
@@ -223,6 +224,18 @@ pub fn sync(store: &mut Store, folder: &str) -> Result<String, String> {
 mod tests {
     use super::*;
     use crate::model::{Category, Item};
+    #[test]
+    fn conflict_status_uses_current_ui_language() {
+        use crate::i18n::{Language, tr};
+        for (lang, _) in Language::ALL {
+            lang.activate();
+            for original in [FORK, INCOMPLETE] {
+                assert_eq!(tr(original) == original, lang == Language::Korean);
+            }
+        }
+        Language::Korean.activate();
+    }
+
     #[test]
     fn two_devices_preserve_prefs_and_detect_forks() -> drive::Result<()> {
         let nonce: String = Connection::open_in_memory()?.query_row(

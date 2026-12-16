@@ -1,8 +1,10 @@
+use crate::i18n::tr;
 use eframe::egui::{self, OpenUrl, TextEdit, Ui};
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use std::{io::Read, sync::mpsc, time::Duration};
 
 const ISSUES: &str = "https://github.com/Leuconoe/keyfolio/issues";
+const CREATED: &str = "이슈 #{id}을 등록했습니다.";
 const UNCERTAIN: &str =
     "등록 결과를 확인하지 못했습니다. 다시 보내기 전에 GitHub 이슈 목록을 확인해 주세요.";
 
@@ -170,7 +172,7 @@ impl Report {
             }
             Ok(Ok(Done::Created(number))) => {
                 self.sent = Some((self.draft.clone(), number));
-                format!("이슈 #{number}을 등록했습니다.")
+                CREATED.into()
             }
             Ok(Err(e)) => e.into(),
             Err(mpsc::TryRecvError::Empty) => return,
@@ -181,16 +183,16 @@ impl Report {
 
     pub fn show(&mut self, ui: &mut Ui, worker_url: &mut String) {
         self.poll();
-        ui.label("Leuconoe/keyfolio에 등록된 이슈는 누구나 읽을 수 있습니다. 개인 정보와 인증 정보는 빼 주세요.");
+        ui.label(tr("Leuconoe/keyfolio에 등록된 이슈는 누구나 읽을 수 있습니다. 개인 정보와 인증 정보는 빼 주세요."));
         ui.add_enabled_ui(self.pending.is_none(),|ui|{
-            ui.label("제목");
-            let title=ui.add(TextEdit::singleline(&mut self.draft.title).desired_width(f32::INFINITY).hint_text("어떤 문제가 발생했나요?"));
-            ui.label("내용");
+            ui.label(tr("제목"));
+            let title=ui.add(TextEdit::singleline(&mut self.draft.title).desired_width(f32::INFINITY).hint_text(tr("어떤 문제가 발생했나요?")));
+            ui.label(tr("내용"));
             let body=ui.add(TextEdit::multiline(&mut self.draft.body).desired_rows(5).desired_width(f32::INFINITY)
-                .hint_text("재현 순서, 기대한 결과, 실제 결과를 적어 주세요."));
+                .hint_text(tr("재현 순서, 기대한 결과, 실제 결과를 적어 주세요.")));
             if title.changed()||body.changed(){self.preview=None;self.agreed=false;self.message.clear();}
             ui.horizontal_wrapped(|ui|{
-                if ui.button("GitHub에서 작성").on_hover_text("브라우저에서 로그인 후 직접 제출합니다. 입력한 내용은 주소 기록에 남을 수 있습니다.").clicked(){
+                if ui.button(tr("GitHub에서 작성")).on_hover_text(tr("브라우저에서 로그인 후 직접 제출합니다. 입력한 내용은 주소 기록에 남을 수 있습니다.")).clicked(){
                     if let Err(e)=self.draft.validate(){self.message=e.into();}
                     else{
                         let url=self.draft.github_url();
@@ -201,23 +203,23 @@ impl Report {
                         }else{ui.ctx().open_url(OpenUrl::new_tab(url.as_str()));}
                     }
                 }
-                if ui.button("내용 복사").clicked(){
+                if ui.button(tr("내용 복사")).clicked(){
                     ui.ctx().copy_text(self.draft.markdown());
                     self.message="신고서를 복사했습니다.".into();
                 }
-                if ui.button("파일 저장").clicked() && let Some(path)=rfd::FileDialog::new().set_file_name("Keyfolio-report.md").add_filter("Markdown",&["md"]).save_file(){
+                if ui.button(tr("파일 저장")).clicked() && let Some(path)=rfd::FileDialog::new().set_file_name("Keyfolio-report.md").add_filter("Markdown",&["md"]).save_file(){
                     self.message=std::fs::write(path,self.draft.markdown()).map_or_else(|e|e.to_string(),|_|"신고서를 저장했습니다.".into());
                 }
             });
             ui.separator();
-            ui.label("GitHub 계정 없이 신고하기");
-            ui.label("운영자가 제공한 Worker 주소만 사용하세요. 입력한 제목과 본문만 해당 서버로 보냅니다.");
+            ui.label(tr("GitHub 계정 없이 신고하기"));
+            ui.label(tr("운영자가 제공한 Worker 주소만 사용하세요. 입력한 제목과 본문만 해당 서버로 보냅니다."));
             ui.horizontal_wrapped(|ui|{
-                ui.label("Worker 주소");
+                ui.label(tr("Worker 주소"));
                 if ui.add(TextEdit::singleline(worker_url).desired_width(318.).hint_text("https://keyfolio-reports.example.workers.dev")).changed(){
                     self.preview=None;self.agreed=false;self.message.clear();
                 }
-                if ui.button("연결 확인").clicked(){
+                if ui.button(tr("연결 확인")).clicked(){
                     match worker(worker_url){
                         Ok(url)=>self.start(ui.ctx(),url,None),
                         Err(e)=>self.message=e.into(),
@@ -225,27 +227,27 @@ impl Report {
                 }
             });
             let duplicate=self.sent.as_ref().is_some_and(|(draft,_)|*draft==self.draft);
-            if duplicate {ui.label("이미 접수된 신고입니다.");}
+            if duplicate {ui.label(tr("이미 접수된 신고입니다."));}
             else if let Some((url,draft))=&self.preview{
                 if worker(worker_url).as_ref().ok()!=Some(url)||draft!=&self.draft{
                     self.preview=None;self.agreed=false;
                     return;
                 }
                 ui.group(|ui|{
-                    ui.label(format!("전송 대상  {url}"));
+                    ui.add(egui::Label::new(tr("전송 대상  {url}").replace("{url}",url.as_str())).wrap());
                     ui.strong(&draft.title);
                     ui.add(egui::Label::new(&draft.body).wrap());
                 });
-                ui.checkbox(&mut self.agreed,"공개 이슈로 등록하는 데 동의합니다");
+                ui.checkbox(&mut self.agreed,tr("공개 이슈로 등록하는 데 동의합니다"));
                 let mut send=false;
                 let mut cancel=false;
-                ui.horizontal(|ui|{
-                    send=ui.add_enabled(self.agreed,egui::Button::new("공개 이슈 등록")).clicked();
-                    cancel=ui.button("취소").clicked();
+                ui.horizontal_wrapped(|ui|{
+                    send=ui.add_enabled(self.agreed,egui::Button::new(tr("공개 이슈 등록"))).clicked();
+                    cancel=ui.button(tr("취소")).clicked();
                 });
                 if send{self.start(ui.ctx(),url.clone(),Some(draft.clone()));}
                 if cancel{self.preview=None;self.agreed=false;}
-            }else if ui.add_enabled(self.pending.is_none(),egui::Button::new("비회원 신고 미리보기")).clicked(){
+            }else if ui.add_enabled(self.pending.is_none(),egui::Button::new(tr("비회원 신고 미리보기"))).clicked(){
                 match self.draft.validate().and_then(|_|worker(worker_url)){
                     Ok(url)=>{self.preview=Some((url,self.draft.clone()));self.agreed=false;self.message.clear();}
                     Err(e)=>self.message=e.into()
@@ -255,13 +257,20 @@ impl Report {
         if self.pending.is_some() {
             ui.spinner();
         }
-        if !self.message.is_empty() {
-            ui.label(&self.message);
+        if self.message == CREATED
+            && let Some((_, id)) = &self.sent
+        {
+            ui.label(tr(CREATED).replace("{id}", &id.to_string()));
+        } else if !self.message.is_empty() {
+            ui.label(tr(&self.message));
         }
         if let Some((_, id)) = &self.sent {
-            ui.hyperlink_to(format!("등록한 이슈 #{id} 열기"), format!("{ISSUES}/{id}"));
+            ui.hyperlink_to(
+                tr("등록한 이슈 #{id} 열기").replace("{id}", &id.to_string()),
+                format!("{ISSUES}/{id}"),
+            );
         }
-        ui.hyperlink_to("GitHub 이슈 목록", ISSUES);
+        ui.hyperlink_to(tr("GitHub 이슈 목록"), ISSUES);
     }
 }
 

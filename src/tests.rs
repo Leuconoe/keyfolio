@@ -98,10 +98,13 @@ fn home_navigation() {
 fn currency_and_display_preferences_persist() {
     let mut db = Store::init(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
     let mut pref = settings::Preferences::load(&db);
+    assert_eq!(pref.language, i18n::Language::Korean);
+    pref.language = i18n::Language::Traditional;
     pref.currency = "CNY".into();
     pref.snapshot[3] = false;
     pref.save(&db).unwrap();
     let loaded = settings::Preferences::load(&db);
+    assert_eq!(loaded.language, i18n::Language::Traditional);
     assert_eq!(loaded.currency, "CNY");
     assert!(!loaded.snapshot[3]);
     let mut switches = Item::new(Category::Switch);

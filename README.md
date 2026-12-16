@@ -29,6 +29,8 @@ cargo build --release --locked
 
 ## 첫 소장품 등록하기
 
+**설정 → 기본 설정 → 언어**에서 한국어, English, 简体中文, 繁體中文, Português를 선택할 수 있습니다. 언어는 기기별로 저장되며 기존 소장품과 빌드 기록은 그대로 유지됩니다. 중국어 표시에 Windows의 Microsoft YaHei 또는 Microsoft JhengHei 글꼴을 사용합니다.
+
 1. **소장품 등록**에서 스위치를 고르고 품목명과 보유 수량을 입력합니다. 예를 들어 90개를 한 묶음으로 구매했다면 수량은 90, 총 구매가는 묶음 전체의 결제액입니다.
 2. 키보드를 한 대 등록합니다. **스위치 연결 → 기존 재고 연결**을 고르고 앞서 등록한 스위치 67개를 지정합니다.
 3. **내 컬렉션 → 스위치**에서 장착한 키보드 이름과 잔여 23개를 확인합니다. 키보드 이름을 클릭하면 읽기 전용 상세 화면이 열립니다. 수정하려면 **수정**을 선택하세요. 다른 키보드로 옮길 때는 기존 장착 수량을 먼저 줄이고 저장합니다.
@@ -56,7 +58,7 @@ cargo build --release --locked
 
 ## KeyLab DB에서 스위치 사양 가져오기
 
-1. [KeyLab DB 스위치 목록](https://www.keylabdb.com/en/switches)에서 영문 제품 상세 페이지를 엽니다.
+1. **소장품 등록 → 스위치 → KeyLab DB 열기**로 [스위치 목록](https://www.keylabdb.com/en/switches)을 연 뒤 영문 제품 상세 페이지를 선택합니다.
 2. 페이지 본문을 클릭한 뒤 `Ctrl+A`, `Ctrl+C`로 전체를 복사합니다.
 3. Keyfolio의 **소장품 등록 → 스위치**에서 **복사한 사양 붙여넣기**를 누르거나 `Ctrl+V`를 누릅니다.
 4. 이름과 제조사, 타입, 압력 등 빈칸에 채워진 사양을 확인합니다. 수량과 실제 구매가는 직접 입력해 저장합니다.
@@ -93,6 +95,9 @@ Rust 2024 에디션과 egui/eframe, SQLite를 사용합니다. [요구사항과 
 | [model.rs](src/model.rs) · [options.rs](src/options.rs) | 품목, 금액 처리와 사양 선택 목록 |
 | [store.rs](src/store.rs) | SQLite 저장과 재고 검증 |
 | [switch_import.rs](src/switch_import.rs) | KeyLab DB 복사 본문에서 사양 추출 |
+| [i18n.rs](src/i18n.rs) · [locales](locales) | 앱 언어와 번역 문구. 각 행은 한국어, 영어, 중국어 간체, 중국어 번체, 포르투갈어 순으로 `|`로 구분합니다. |
+
+새 언어를 추가할 때는 `Language`의 저장 코드, `ALL`의 표시명, `column()`의 열 번호를 등록하고 각 번역 파일에 열을 추가합니다. 원문의 `{변수}`를 유지하세요. `cargo test i18n`으로 열 개수, 변수 일치, 중복 키를 검사합니다. 사용자 입력, 과거 빌드 기록과 내보내기 열 이름은 번역하지 않습니다.
 
 ```powershell
 cargo fmt --check

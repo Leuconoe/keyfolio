@@ -1,5 +1,5 @@
 //! Drive 클라이언트가 동기화할 파일은 완성된 SQLite 스냅샷으로 한정한다.
-use crate::store::Store;
+use crate::{i18n::tr, store::Store};
 use eframe::egui::{self, Ui};
 use rusqlite::{
     Connection, MAIN_DB,
@@ -17,7 +17,32 @@ pub(crate) type Result<T> = std::result::Result<T, Box<dyn Error>>;
 #[derive(Default)]
 pub struct Drive {
     candidate: Option<Candidate>,
-    status: String,
+    status: Option<Status>,
+}
+
+// 오류와 파일 경로를 번역문과 분리해 언어 변경 직후에도 다시 그린다.
+enum Status {
+    Saved(PathBuf),
+    Restored(PathBuf),
+    Failed(&'static str, String),
+}
+
+impl Status {
+    fn message(&self) -> String {
+        match self {
+            Self::Saved(path) => format!(
+                "{}\n{}",
+                tr("파일 저장 완료. 다른 기기에서 열기 전에 Drive 동기화 상태를 확인하세요."),
+                path.display()
+            ),
+            Self::Restored(path) => format!(
+                "{}\n{}",
+                tr("복원 완료. 교체 전 데이터는 다음 파일에 보관했습니다."),
+                path.display()
+            ),
+            Self::Failed(operation, detail) => format!("{} · {}", tr(operation), tr(detail)),
+        }
+    }
 }
 
 // 확인 대화상자가 열린 동안 원격 파일이 바뀌어도 검증한 사본만 복원한다.
@@ -160,62 +185,67 @@ pub(crate) fn restore(db: &mut Store, candidate: &Candidate) -> Result<PathBuf> 
 
 impl Drive {
     pub fn show(&mut self, ui: &mut Ui, db: &mut Store, folder: &mut String) -> bool {
-        ui.label("Google Drive 백업 및 복원");
-        ui.label("PC에 연결된 내 드라이브 폴더를 선택하세요. 구매 정보·사진·설정·빌드 이력도 포함되므로 공유 폴더는 피하세요.");
-        ui.horizontal(|ui|{
-            if ui.button("폴더 선택").clicked()
-                && let Some(dir)=rfd::FileDialog::new().pick_folder(){
-                *folder=dir.to_string_lossy().into_owned();
-                self.status.clear();
+        ui.label(tr("Google Drive 백업 및 복원"));
+        ui.label(tr("PC에 연결된 내 드라이브 폴더를 선택하세요. 구매 정보·사진·설정·빌드 이력도 포함되므로 공유 폴더는 피하세요."));
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(tr("폴더 선택")).clicked()
+                && let Some(dir) = rfd::FileDialog::new().pick_folder()
+            {
+                *folder = dir.to_string_lossy().into_owned();
+                self.status = None;
             }
-            if ui.add_enabled(!folder.is_empty(),egui::Button::new("백업 만들기")).clicked(){
-                self.status=match snapshot(db,Path::new(folder),"backup"){
-                    Ok(path)=>format!("파일 저장 완료. 다른 기기에서 열기 전에 Drive 동기화 상태를 확인하세요.\n{}",path.display()),
-                    Err(e)=>format!("백업 실패 · {e}"),
-                };
+            if ui
+                .add_enabled(!folder.is_empty(), egui::Button::new(tr("백업 만들기")))
+                .clicked()
+            {
+                self.status = Some(match snapshot(db, Path::new(folder), "backup") {
+                    Ok(path) => Status::Saved(path),
+                    Err(e) => Status::Failed("백업 실패", e.to_string()),
+                });
             }
-            if ui.button("백업 파일 열기").clicked(){
-                let mut dialog=rfd::FileDialog::new().add_filter("Keyfolio",&["sqlite3"]);
-                if !folder.is_empty(){dialog=dialog.set_directory(&*folder);}
-                if let Some(path)=dialog.pick_file(){
-                    self.status.clear();
-                    self.candidate=match inspect(db,&path){
-                        Ok(c)=>Some(c),
-                        Err(e)=>{self.status=format!("백업 확인 실패 · {e}");None}
+            if ui.button(tr("백업 파일 열기")).clicked() {
+                let mut dialog = rfd::FileDialog::new().add_filter("Keyfolio", &["sqlite3"]);
+                if !folder.is_empty() {
+                    dialog = dialog.set_directory(&*folder);
+                }
+                if let Some(path) = dialog.pick_file() {
+                    self.status = None;
+                    self.candidate = match inspect(db, &path) {
+                        Ok(c) => Some(c),
+                        Err(e) => {
+                            self.status = Some(Status::Failed("백업 확인 실패", e.to_string()));
+                            None
+                        }
                     };
                 }
             }
         });
         if !folder.is_empty() {
-            ui.label(format!("저장 폴더  {folder}"));
+            ui.label(tr("저장 폴더  {folder}").replace("{folder}", folder));
         }
         if let Some(c) = &self.candidate {
             ui.separator();
-            ui.label(format!(
-                "{}\n백업에 품목 {}개가 있습니다.",
-                c.original.display(),
-                c.count
-            ));
-            ui.colored_label(egui::Color32::DARK_RED,"현재 DB를 먼저 로컬에 백업한 뒤 선택한 파일로 교체합니다. 두 데이터는 병합되지 않습니다.");
-            if ui.button("현재 DB 백업 후 복원").clicked() {
+            ui.label(c.original.display().to_string());
+            ui.label(
+                tr("백업에 품목 {count}개가 있습니다.").replace("{count}", &c.count.to_string()),
+            );
+            ui.colored_label(egui::Color32::DARK_RED,tr("현재 DB를 먼저 로컬에 백업한 뒤 선택한 파일로 교체합니다. 두 데이터는 병합되지 않습니다."));
+            if ui.button(tr("현재 DB 백업 후 복원")).clicked() {
                 match restore(db, c) {
                     Ok(p) => {
-                        self.status = format!(
-                            "복원 완료. 교체 전 데이터는 다음 파일에 보관했습니다.\n{}",
-                            p.display()
-                        );
+                        self.status = Some(Status::Restored(p));
                         self.candidate = None;
                         return true;
                     }
-                    Err(e) => self.status = format!("복원 실패 · {e}"),
+                    Err(e) => self.status = Some(Status::Failed("복원 실패", e.to_string())),
                 }
             }
-            if ui.button("복원 취소").clicked() {
+            if ui.button(tr("복원 취소")).clicked() {
                 self.candidate = None;
             }
         }
-        if !self.status.is_empty() {
-            ui.label(&self.status);
+        if let Some(status) = &self.status {
+            ui.label(status.message());
         }
         false
     }
@@ -225,6 +255,20 @@ impl Drive {
 mod tests {
     use super::*;
     use crate::model::{Category, Item};
+
+    #[test]
+    fn translated_status_keeps_the_original_path() {
+        use crate::i18n::Language;
+        let path = PathBuf::from("내 드라이브/Keyfolio.sqlite3");
+        let status = Status::Saved(path.clone());
+        for (lang, _) in Language::ALL {
+            lang.activate();
+            let text = status.message();
+            assert!(text.ends_with(&*path.to_string_lossy()));
+            assert_eq!(text.starts_with("파일 저장 완료"), lang == Language::Korean);
+        }
+        Language::Korean.activate();
+    }
 
     #[test]
     fn restore_snapshot_and_previous_state() -> Result<()> {

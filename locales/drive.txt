@@ -1,0 +1,34 @@
+Google Drive 백업 및 복원|Google Drive backup and restore|Google 云端硬盘备份与恢复|Google 雲端硬碟備份與還原|Backup e restauração no Google Drive
+PC에 연결된 내 드라이브 폴더를 선택하세요. 구매 정보·사진·설정·빌드 이력도 포함되므로 공유 폴더는 피하세요.|Choose a folder in My Drive on this computer. Backups include purchase details, photos, settings and build history, so avoid shared folders.|请选择此电脑上“我的云端硬盘”中的文件夹。备份包括购买信息、照片、设置和组装记录，请避免使用共享文件夹。|請選擇此電腦上「我的雲端硬碟」中的資料夾。備份包含購買資訊、照片、設定和組裝紀錄，請避免使用共用資料夾。|Escolha uma pasta em Meu Drive neste computador. Evite pastas compartilhadas, pois o backup inclui dados de compras, fotos, configurações e histórico de montagens.
+폴더 선택|Choose folder|选择文件夹|選擇資料夾|Escolher pasta
+백업 만들기|Create backup|创建备份|建立備份|Criar backup
+백업 파일 열기|Open backup|打开备份文件|開啟備份檔|Abrir backup
+저장 폴더  {folder}|Folder  {folder}|保存文件夹  {folder}|儲存資料夾  {folder}|Pasta  {folder}
+파일 저장 완료. 다른 기기에서 열기 전에 Drive 동기화 상태를 확인하세요.|File saved. Wait for Drive to finish syncing before opening it on another device.|文件已保存。请等待云端硬盘完成同步后再从其他设备打开。|已儲存檔案。請等雲端硬碟同步完成後再從其他裝置開啟。|Arquivo salvo. Aguarde o Drive concluir a sincronização antes de abrir o arquivo em outro dispositivo.
+백업 실패|Backup failed|备份失败|備份失敗|Falha no backup
+백업 확인 실패|Backup verification failed|备份验证失败|備份驗證失敗|Falha ao verificar o backup
+백업에 품목 {count}개가 있습니다.|Items in backup: {count}|备份包含 {count} 个物品。|備份包含 {count} 個品項。|Itens no backup: {count}
+현재 DB를 먼저 로컬에 백업한 뒤 선택한 파일로 교체합니다. 두 데이터는 병합되지 않습니다.|Keyfolio will back up your current database locally, then replace it with the selected file. The two databases will not be merged.|Keyfolio 将先在本地备份当前数据库，再用所选文件替换它。两个数据库不会合并。|Keyfolio 會先在本機備份目前的資料庫，再以所選檔案取代。兩個資料庫不會合併。|O Keyfolio fará um backup local do banco de dados atual e o substituirá pelo arquivo selecionado. Os dados não serão mesclados.
+현재 DB 백업 후 복원|Back up current database and restore|备份当前数据库并恢复|備份目前資料庫並還原|Fazer backup do banco atual e restaurar
+복원 취소|Cancel restore|取消恢复|取消還原|Cancelar restauração
+복원 완료. 교체 전 데이터는 다음 파일에 보관했습니다.|Restore complete. Your previous data is saved in the file below.|恢复完成。原有数据已保存到以下文件。|還原完成。原有資料已儲存至下列檔案。|Restauração concluída. Os dados anteriores foram salvos no arquivo abaixo.
+복원 실패|Restore failed|恢复失败|還原失敗|Falha na restauração
+저장 위치를 찾을 수 없습니다.|Storage location not found.|找不到存储位置。|找不到儲存位置。|Local de armazenamento não encontrado.
+저장 폴더를 찾을 수 없습니다.|Storage folder not found.|找不到存储文件夹。|找不到儲存資料夾。|Pasta de armazenamento não encontrada.
+백업 파일의 구조 또는 연결 정보가 손상되었습니다.|The backup file structure or its item links are damaged.|备份文件结构或物品关联数据已损坏。|備份檔結構或品項關聯資料已損毀。|A estrutura do backup ou os vínculos entre itens estão corrompidos.
+동기화 폴더를 열 수 없습니다. Drive 연결을 확인해 주세요.|Cannot open the sync folder. Check your Drive connection.|无法打开同步文件夹。请检查云端硬盘的连接。|無法開啟同步資料夾。請檢查雲端硬碟的連線。|Não foi possível abrir a pasta de sincronização. Verifique a conexão com o Drive.
+저장 경로 오류|Storage path error|存储路径错误|儲存路徑錯誤|Erro no caminho de armazenamento
+사용 중인 DB 대신 백업 파일을 선택해 주세요.|Choose a backup file instead of the database currently in use.|请选择备份文件，不要选择正在使用的数据库。|請選擇備份檔，請勿選擇使用中的資料庫。|Selecione um arquivo de backup em vez do banco de dados em uso.
+지원하지 않는 백업 형식입니다. Keyfolio 버전을 확인해 주세요.|Unsupported backup format. Check your Keyfolio version.|不支持此备份格式。请检查 Keyfolio 版本。|不支援此備份格式。請檢查 Keyfolio 版本。|Formato de backup incompatível. Verifique a versão do Keyfolio.
+Keyfolio 백업 파일을 선택해 주세요.|Select a Keyfolio backup file.|请选择 Keyfolio 备份文件。|請選擇 Keyfolio 備份檔。|Selecione um arquivo de backup do Keyfolio.
+다른 창에서 DB를 사용 중입니다. 해당 창을 닫고 다시 시도해 주세요.|Another window is using the database. Close it and try again.|其他窗口正在使用数据库。请关闭该窗口后重试。|其他視窗正在使用資料庫。請關閉該視窗後再試。|Outra janela está usando o banco de dados. Feche essa janela e tente novamente.
+다른 기기의 변경과 충돌했습니다. 양쪽을 보관했습니다. 수동 백업 후 사용할 사본을 정하고 새 동기화 폴더를 선택하세요.|Changes on another device conflict with yours. Both copies are safe. Make a manual backup, choose which copy to use and select a new sync folder.|与另一台设备的更改发生冲突。两份数据均已保留。请先手动备份，再决定使用哪份数据并选择新的同步文件夹。|與另一台裝置的變更發生衝突。兩份資料均已保留。請先手動備份，決定要使用的版本，再選擇新的同步資料夾。|Há um conflito com as alterações de outro dispositivo. As duas cópias foram mantidas. Faça um backup manual, escolha a cópia a usar e selecione uma nova pasta de sincronização.
+동기화 파일이 누락되거나 변경되었습니다. Drive 동기화 완료 후 다시 확인하세요.|A sync file is missing or has changed. Check again when Drive finishes syncing.|同步文件缺失或已更改。请等云端硬盘完成同步后再检查。|同步檔案遺失或已變更。請等雲端硬碟同步完成後再檢查。|Um arquivo de sincronização foi alterado ou está ausente. Verifique novamente quando o Drive concluir a sincronização.
+지원하지 않는 숫자 형식입니다.|Unsupported number format.|不支持此数字格式。|不支援此數字格式。|Formato numérico incompatível.
+Drive 동기화 폴더를 먼저 선택하거나 연결 상태를 확인해 주세요.|Choose a Drive sync folder or check your connection.|请选择云端硬盘同步文件夹或检查连接状态。|請選擇雲端硬碟同步資料夾或檢查連線狀態。|Selecione uma pasta de sincronização do Drive ou verifique a conexão.
+최신 상태입니다.|Up to date.|已是最新版本。|已是最新版本。|Tudo atualizado.
+빈 백업으로 자동 교체할 수 없습니다.|An empty backup cannot automatically replace your data.|无法使用空备份自动替换数据。|無法使用空白備份自動取代資料。|Um backup vazio não pode substituir seus dados automaticamente.
+이전 데이터를 로컬 백업하고 다른 기기의 변경을 적용했습니다.|Your previous data was backed up locally and changes from another device were applied.|已在本地备份原有数据并应用另一台设备的更改。|已在本機備份原有資料並套用另一台裝置的變更。|Os dados anteriores foram salvos em um backup local e as alterações de outro dispositivo foram aplicadas.
+모든 항목이 삭제되어 자동 업로드를 중단했습니다. 원격 사본을 유지합니다.|All items were deleted. Automatic upload stopped to preserve the remote copy.|所有物品均已删除。已停止自动上传并保留云端副本。|所有品項均已刪除。已停止自動上傳並保留雲端副本。|Todos os itens foram excluídos. O envio automático foi interrompido para preservar a cópia remota.
+첫 소장품을 등록하면 동기화합니다.|Sync starts when you add your first item.|添加第一件藏品后开始同步。|新增第一件收藏品後開始同步。|A sincronização começará quando você adicionar o primeiro item.
+동기화 폴더에 새 사본을 저장했습니다. Drive 업로드 완료를 확인하세요.|New copy saved to the sync folder. Check that Drive finishes uploading it.|新副本已保存至同步文件夹。请确认云端硬盘已完成上传。|新副本已儲存至同步資料夾。請確認雲端硬碟已完成上傳。|Uma nova cópia foi salva na pasta de sincronização. Confira se o Drive concluiu o envio.

@@ -1,3 +1,4 @@
+use crate::i18n::{Language, tr};
 use crate::{Item, Store, drive, editor, gallery, report, transfer};
 use eframe::egui::*;
 use rusqlite::OptionalExtension;
@@ -14,6 +15,7 @@ fn default_report_url() -> String {
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Preferences {
+    pub language: Language,
     pub currency: String,
     pub start_list: bool,
     pub auto_photo: bool,
@@ -25,6 +27,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            language: Language::default(),
             currency: "KRW".into(),
             start_list: false,
             auto_photo: true,
@@ -96,32 +99,39 @@ impl Settings {
         let modal=Modal::new(Id::unique("settings")).frame(Frame::new().inner_margin(24).corner_radius(18).fill(Color32::WHITE)).show(ctx,|ui|{
             ui.set_width(738.);
             ui.horizontal(|ui|{
-                ui.heading("설정");
+                ui.heading(tr("설정"));
                 ui.label(format!("Keyfolio v{}",env!("CARGO_PKG_VERSION")));
-                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.button("닫기").clicked(){self.open=false;}});
+                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.button(tr("닫기")).clicked(){self.open=false;}});
             });
             ui.horizontal_wrapped(|ui|{
                 for (n,label) in ["기본 설정","XLSX · Notion","Google Drive","이슈 리포트"].iter().enumerate(){
-                    ui.selectable_value(&mut self.tab,n,*label);
+                    ui.selectable_value(&mut self.tab,n,tr(label));
                 }
             });
             ui.separator();
             ScrollArea::vertical().id_salt(("tab",self.tab)).max_height(ctx.content_rect().height()-205.).show(ui,|ui|{
                 match self.tab{
                     0=>{
-                        ui.heading("시작 화면");
-                        ui.horizontal(|ui|{
-                            ui.selectable_value(&mut pref.start_list,false,"홈");
-                            ui.selectable_value(&mut pref.start_list,true,"내 컬렉션");
+                        ui.heading(tr("언어"));
+                        ui.horizontal_wrapped(|ui|{
+                            for (language,name) in Language::ALL {
+                                ui.selectable_value(&mut pref.language,language,name);
+                            }
                         });
                         ui.separator();
-                        ui.heading("새 소장품");
+                        ui.heading(tr("시작 화면"));
+                        ui.horizontal(|ui|{
+                            ui.selectable_value(&mut pref.start_list,false,tr("홈"));
+                            ui.selectable_value(&mut pref.start_list,true,tr("내 컬렉션"));
+                        });
+                        ui.separator();
+                        ui.heading(tr("새 소장품"));
                         if !self.manual{self.code=pref.currency.clone();self.manual = !editor::CURRENCIES.contains(&self.code.as_str());}
                         editor::currencies(ui,&mut self.code,&mut self.manual);
                         if self.code.len()==3 && self.code.bytes().all(|c|c.is_ascii_uppercase()){pref.currency=self.code.clone();}
-                        else{ui.label("통화 코드 세 글자를 입력해 주세요.");}
-                        ui.checkbox(&mut pref.auto_photo,"KeyLab DB 제품 사진 함께 가져오기");
-                        ui.label("변경한 설정은 자동으로 저장됩니다.");
+                        else{ui.label(tr("통화 코드 세 글자를 입력해 주세요."));}
+                        ui.checkbox(&mut pref.auto_photo,tr("KeyLab DB 제품 사진 함께 가져오기"));
+                        ui.label(tr("변경한 설정은 자동으로 저장됩니다."));
                     }
                     1=>self.transfer.show(ui,items,store),
                     2=>{
@@ -129,6 +139,7 @@ impl Settings {
                         restored=self.drive.show(ui,store,&mut pref.folder);
                         if restored{
                             let mut restored_pref=Preferences::load(store);
+                            restored_pref.language=pref.language;
                             restored_pref.folder=pref.folder.clone();
                             restored_pref.endpoint=pref.endpoint.clone();
                             restored_pref.sync_enabled=false;
@@ -137,17 +148,17 @@ impl Settings {
                         }
                         if prior!=pref.folder{pref.sync_enabled=false;self.status.clear();}
                         ui.separator();
-                        ui.label("자동 동기화는 현재 기기와 선택한 폴더 사이에서 실행됩니다. 다른 기기의 변경과 충돌하면 자동 교체하지 않습니다.");
+                        ui.label(tr("자동 동기화는 현재 기기와 선택한 폴더 사이에서 실행됩니다. 다른 기기의 변경과 충돌하면 자동 교체하지 않습니다."));
                         ui.add_enabled_ui(!pref.folder.is_empty(),|ui|{
-                            ui.checkbox(&mut pref.sync_enabled,"앱 시작 및 종료 시 자동 동기화");
-                            if ui.button("지금 동기화").clicked(){
+                            ui.checkbox(&mut pref.sync_enabled,tr("앱 시작 및 종료 시 자동 동기화"));
+                            if ui.button(tr("지금 동기화")).clicked(){
                                 match crate::autosync::sync(store,&pref.folder){
                                     Ok(msg)=>{self.status=msg;restored=true;}
                                     Err(msg)=>self.status=msg,
                                 }
                             }
                         });
-                        ui.label(&self.status);
+                        ui.label(tr(&self.status));
                     }
                     _=>self.report.show(ui,&mut pref.endpoint),
                 }

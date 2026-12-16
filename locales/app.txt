@@ -1,0 +1,89 @@
+설정|Settings|设置|設定|Configurações
+언어|Language|语言|語言|Idioma
+기본 설정|General|常规|一般|Geral
+이슈 리포트|Report an issue|反馈问题|回報問題|Relatar problema
+시작 화면|Start screen|启动页面|啟動畫面|Tela inicial
+홈|Home|首页|首頁|Início
+내 컬렉션|Collection|我的收藏|我的收藏|Coleção
+구매 내역|Purchases|购买记录|購買紀錄|Compras
+새 소장품|New items|新藏品|新收藏|Novos itens
+통화|Currency|货币|貨幣|Moeda
+통화 코드 세 글자를 입력해 주세요.|Enter a three-letter currency code.|请输入三位货币代码。|請輸入三碼貨幣代碼。|Digite o código da moeda com três letras.
+KeyLab DB 제품 사진 함께 가져오기|Include product photos from KeyLab DB|同时导入 KeyLab DB 产品图片|一併匯入 KeyLab DB 產品圖片|Incluir fotos do KeyLab DB
+변경한 설정은 자동으로 저장됩니다.|Changes are saved automatically.|设置会自动保存。|設定會自動儲存。|As alterações são salvas automaticamente.
+복원 후 자동 동기화가 꺼졌습니다.|Auto-sync was turned off after restoring.|恢复后已关闭自动同步。|還原後已關閉自動同步。|A sincronização automática foi desativada após a restauração.
+자동 동기화는 현재 기기와 선택한 폴더 사이에서 실행됩니다. 다른 기기의 변경과 충돌하면 자동 교체하지 않습니다.|This device syncs with the selected folder. Conflicting changes from other devices will not be overwritten.|本机与所选文件夹同步。如其他设备的更改有冲突，不会自动覆盖。|此裝置與所選資料夾同步。若與其他裝置的變更衝突，不會自動覆寫。|Este dispositivo sincroniza com a pasta escolhida. Alterações em conflito de outros dispositivos são preservadas.
+앱 시작 및 종료 시 자동 동기화|Sync on startup and exit|启动和退出时自动同步|啟動和結束時自動同步|Sincronizar ao abrir e fechar
+지금 동기화|Sync now|立即同步|立即同步|Sincronizar agora
+지난 종료 시 동기화 실패|Sync failed on last exit|上次退出时同步失败|上次結束時同步失敗|Falha na última sincronização ao sair
+Drive 동기화 보류|Drive sync paused|Drive 同步已暂停|Drive 同步已暫停|Sincronização do Drive pausada
+커피 한잔 사주기|Buy me a coffee|请我喝杯咖啡|請我喝杯咖啡|Pagar um café
+커피 한잔 사주기 · 마플샵 열기|Buy me a coffee · Open Marpple Shop|请我喝杯咖啡 · 打开 Marpple Shop|請我喝杯咖啡 · 開啟 Marpple Shop|Pagar um café · Abrir Marpple Shop
+설정 및 이슈 리포트|Settings and issue reports|设置与问题反馈|設定與問題回報|Configurações e problemas
+검색|Search|搜索|搜尋|Buscar
+나만의 키보드|My keyboard|我的键盘|我的鍵盤|Meus teclados
+컬렉션|collection|收藏|收藏|e peças
+키보드부터 스위치, 키캡과 아티산까지.|Keyboards, switches, keycaps and artisans.|从键盘到轴体、键帽和手工键帽。|從鍵盤到軸體、鍵帽與手工鍵帽。|Teclados, switches, teclas e artesanais.
+소장품과 조립 정보를 한곳에 기록해 보세요.|Keep your parts and builds in one place.|在这里记录收藏和组装信息。|在這裡記錄收藏與組裝資訊。|Organize suas peças e montagens aqui.
+소장품 등록|Add item|添加藏品|新增收藏|Adicionar
++ 소장품 등록|+ Add item|+ 添加藏品|+ 新增收藏|+ Adicionar
+컬렉션 보기|Browse|查看收藏|瀏覽收藏|Ver coleção
+카테고리별 보기|Browse by category|按类别查看|依類別瀏覽|Por categoria
+전체 {n}개 품목|Total · {n}|共 {n} 件|共 {n} 件|Total · {n}
+{n}개 품목|{n} item|{n} 件|{n} 件|{n} item
+키보드|Keyboards|键盘|鍵盤|Teclados
+스위치|Switches|轴体|軸體|Switches
+키캡 세트|Keycap sets|键帽套装|鍵帽組|Jogos de teclas
+아티산|Artisans|手工键帽|手工鍵帽|Artesanais
+액세서리·비품|Accessories|配件和耗材|配件與耗材|Acessórios
+전체|All|全部|全部|Todos
+모든 하위 분류|All subcategories|全部子类别|所有子類別|Todas as subcategorias
+이름, 제조사, 보관 위치 검색|Name, maker or location|名称、厂商或存放位置|名稱、廠商或存放位置|Nome, fabricante ou local
+검색 결과가 없습니다|No matching items|没有匹配项|找不到符合的項目|Nenhum resultado
+구매가를 입력한 품목이 없습니다|No items with a purchase price|暂无已填写购买价格的藏品|沒有填寫購入價格的收藏|Nenhum item com preço de compra
+아직 등록된 소장품이 없습니다|Your collection is empty|还没有藏品|尚無收藏|Sua coleção está vazia
+필터 초기화|Clear filters|清除筛选|清除篩選|Limpar filtros
+총 보유 {total}개 · 장착 {used}개 · 잔여 {left}개|Total {total} · Mounted {used} · Available {left}|持有 {total} · 已装 {used} · 剩余 {left}|持有 {total} · 已裝 {used} · 剩餘 {left}|Total {total} · Em uso {used} · Livres {left}
+커스텀|Custom|客制化|客製化|Personalizado
+장착 키보드|Installed in|已安装的键盘|已安裝的鍵盤|Teclados em uso
+장착 키캡|Installed keycaps|已装键帽|已裝鍵帽|Teclas instaladas
+장착 부품|Installed parts|已装配件|已裝配件|Peças instaladas
+수정|Edit|编辑|編輯|Editar
+닫기|Close|关闭|關閉|Fechar
+취소|Cancel|取消|取消|Cancelar
+저장|Save|保存|儲存|Salvar
+삭제|Delete|删除|刪除|Excluir
+사진|Photo|照片|照片|Foto
+보강판·튜닝|Plate & tuning|定位板与调校|定位板與調校|Placa e ajustes
+키캡|Keycaps|键帽|鍵帽|Teclas
+액세서리|Accessories|配件|配件|Acessórios
+공유할 항목을 줄여 주세요.|Select fewer fields to share.|请减少分享项目。|請減少分享項目。|Selecione menos campos.
+PNG 저장|Save PNG|保存 PNG|儲存 PNG|Salvar PNG
+이미지를 저장했습니다.|Image saved.|图片已保存。|圖片已儲存。|Imagem salva.
+이미지 복사|Copy image|复制图片|複製圖片|Copiar imagem
+이미지를 복사했습니다.|Image copied.|图片已复制。|圖片已複製。|Imagem copiada.
+선택 항목은 다음에도 유지됩니다.|Your selection will be remembered.|下次保留此次选择。|下次將保留這次選擇。|A seleção será mantida.
+돌아가기|Back|返回|返回|Voltar
+품목명을 입력해 주세요.|Enter an item name.|请输入名称。|請輸入名稱。|Informe o nome.
+보유 수량을 확인해 주세요.|Check the quantity owned.|请检查持有数量。|請檢查持有數量。|Confira a quantidade.
+키보드는 한 대씩 등록해 주세요.|Add one keyboard at a time.|请逐个添加键盘。|請逐一新增鍵盤。|Adicione um teclado por vez.
+장착 정보를 확인해 주세요.|Check installed parts.|请检查安装信息。|請檢查安裝資訊。|Confira as peças instaladas.
+장착 수량이 보유 수량을 초과했습니다.|Installed quantity exceeds stock.|已安装数量超出库存。|已安裝數量超出庫存。|A quantidade instalada excede o estoque.
+구매 금액은 0원 이상이어야 합니다.|Price cannot be negative.|购买金额不能为负数。|購買金額不得為負數。|O preço não pode ser negativo.
+통화 코드는 USD처럼 영문 세 글자로 입력해 주세요.|Enter a currency code like USD.|请输入三位货币代码，如 USD。|請輸入三碼貨幣代碼，如 USD。|Use um código de três letras, como USD.
+금액은 숫자로 입력해 주세요. 소수점 아래 네 자리까지 가능합니다.|Enter a number with up to four decimal places.|请输入数字，最多四位小数。|請輸入數字，最多四位小數。|Digite um valor com até quatro casas decimais.
+로컬 저장 경로를 찾을 수 없습니다.|Cannot find the local storage folder.|找不到本地存储文件夹。|找不到本機儲存資料夾。|Pasta de armazenamento local não encontrada.
+키보드 연결 오류|Keyboard link error|键盘关联错误|鍵盤連結錯誤|Erro ao vincular teclado
+장착 부품 연결 오류|Part link error|配件关联错误|配件連結錯誤|Erro ao vincular peça
+키캡 연결 오류|Keycap link error|键帽关联错误|鍵帽連結錯誤|Erro ao vincular teclas
+기본 스위치는 새 키보드를 등록할 때만 추가할 수 있습니다.|Bundled switches can only be added with a new keyboard.|只能在新增键盘时添加原配轴。|只能在新增鍵盤時加入原配軸。|Só é possível adicionar switches inclusos ao cadastrar um teclado novo.
+기본 스위치 이름과 장착 수량을 입력해 주세요.|Enter the bundled switch name and installed quantity.|请输入原配轴名称和安装数量。|請輸入原配軸名稱和安裝數量。|Informe o nome e a quantidade de switches inclusos.
+기존 스위치 연결과 기본 스위치 등록 중 하나를 선택해 주세요.|Choose existing or bundled switches.|请选择已有轴体或原配轴。|請選擇現有軸體或原配軸。|Escolha switches existentes ou inclusos.
+저장한 품목의 분류는 변경할 수 없습니다.|Saved items cannot change category.|已保存的藏品无法更改类别。|已儲存的收藏無法變更類別。|Não é possível mudar a categoria de itens salvos.
+장착 대상을 확인해 주세요.|Check the installation target.|请检查安装对象。|請檢查安裝對象。|Confira o destino da instalação.
+{name}의 장착 가능 수량은 {count}개입니다.|{name} · {count} available to install.|{name} 可安装 {count} 个。|{name} 可安裝 {count} 個。|{name} · {count} disponíveis para instalar.
+키캡 한 세트를 선택해 주세요.|Select one keycap set.|请选择一套键帽。|請選擇一組鍵帽。|Escolha um jogo de teclas.
+장착 가능한 키캡 세트가 없습니다.|No keycap set is available.|没有可安装的键帽套装。|沒有可安裝的鍵帽組。|Nenhum jogo de teclas disponível.
+장착 중인 키캡 세트 수보다 적게 저장할 수 없습니다.|Quantity cannot be lower than the number of sets in use.|数量不得少于使用中的键帽套数。|數量不得少於使用中的鍵帽組數。|A quantidade não pode ser menor que o número de jogos em uso.
+키보드에서 연결된 키캡, 스위치 또는 액세서리를 해제하고 저장한 뒤 삭제해 주세요.|Unlink keycaps, switches or accessories from the keyboard and save before deleting.|删除前请取消键帽、轴体或配件与键盘的关联并保存。|刪除前請解除鍵帽、軸體或配件與鍵盤的連結並儲存。|Desvincule as teclas, switches ou acessórios do teclado e salve antes de excluir.
+장착할 키보드를 확인해 주세요.|Check the target keyboard.|请检查要安装的键盘。|請檢查要安裝的鍵盤。|Confira o teclado de destino.

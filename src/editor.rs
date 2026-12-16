@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::{
     home::{self, MUTED, VIOLET},
     model::{Category, Item, MODES, money, parse_price},
@@ -67,30 +68,38 @@ fn field(ui: &mut Ui, caption: &str, value: &mut String) {
 fn choices(ui: &mut Ui, caption: &str, value: &mut String, choices: &[&str]) {
     ui.horizontal(|ui| {
         ui.add_sized([122., 32.], Label::new(caption));
-        ui.add(
-            TextEdit::singleline(value)
-                .hint_text("직접 입력 또는 목록에서 복수 선택")
-                .desired_width(350.),
-        );
+        let mut localized = options::display(value, choices);
+        if ui
+            .add(
+                TextEdit::singleline(&mut localized)
+                    .hint_text(tr("직접 입력 또는 목록에서 복수 선택"))
+                    .desired_width(350.),
+            )
+            .changed()
+        {
+            *value = options::from_display(&localized, choices);
+        }
         ComboBox::from_id_salt(caption)
-            .selected_text("목록 선택")
+            .selected_text(tr("목록 선택"))
             .width(116.)
             .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
             .show_ui(ui, |ui| {
                 let query = filter_box(ui);
                 let mut found = false;
                 for &choice in choices {
-                    if !choice.to_lowercase().contains(&query) {
+                    if !choice.to_lowercase().contains(&query)
+                        && !tr(choice).to_lowercase().contains(&query)
+                    {
                         continue;
                     }
                     found = true;
                     let selected = value.split(',').any(|part| part.trim() == choice);
-                    if ui.selectable_label(selected, choice).clicked() {
+                    if ui.selectable_label(selected, tr(choice)).clicked() {
                         options::toggle(value, choice);
                     }
                 }
                 if !found {
-                    ui.label("검색 결과 없음");
+                    ui.label(tr("검색 결과 없음"));
                 }
             });
     });
@@ -107,7 +116,7 @@ fn mounted_count(item: &Item, items: &[Item], cat: Category) -> i64 {
 pub const CURRENCIES: [&str; 8] = ["KRW", "USD", "CNY", "JPY", "EUR", "GBP", "TWD", "HKD"];
 pub fn currencies(ui: &mut Ui, code: &mut String, manual: &mut bool) {
     ui.horizontal_wrapped(|ui| {
-        ui.label("통화");
+        ui.label(tr("통화"));
         ui.spacing_mut().button_padding.x = 7.;
         for c in CURRENCIES {
             if ui.selectable_label(!*manual && code == c, c).clicked() {
@@ -115,7 +124,7 @@ pub fn currencies(ui: &mut Ui, code: &mut String, manual: &mut bool) {
                 *manual = false;
             }
         }
-        let direct = ui.selectable_label(*manual, "직접 입력").clicked();
+        let direct = ui.selectable_label(*manual, tr("직접 입력")).clicked();
         if direct && !*manual {
             *manual = true;
             code.clear();
@@ -144,7 +153,7 @@ fn filter_box(ui: &mut Ui) -> String {
     let response = ui.add(
         TextEdit::singleline(text)
             .desired_width(193.)
-            .hint_text("검색"),
+            .hint_text(tr("검색")),
     );
     if fresh {
         response.request_focus();
@@ -237,7 +246,7 @@ impl Editor {
                                     self.set_photo(ui.ctx(), Ok(bytes));
                                 } else {
                                     self.notice =
-                                        "사진은 이미지 복사 후 Ctrl+V로 추가해 주세요.".into();
+                                        tr("사진은 이미지 복사 후 Ctrl+V로 추가해 주세요.").into();
                                 }
                             }
                         }
@@ -253,14 +262,20 @@ impl Editor {
         }
         ui.horizontal_wrapped(|ui| {
             let url = "https://www.keylabdb.com/en/switches";
-            if ui.button("KeyLab DB 열기 ↗").on_hover_text(url).clicked() {
+            if ui
+                .button(tr("KeyLab DB 열기 ↗"))
+                .on_hover_text(url)
+                .clicked()
+            {
                 ui.ctx().open_url(OpenUrl::new_tab(url));
             }
-            ui.label("스위치를 고른 뒤 상세 페이지 본문을 Ctrl+A → Ctrl+C로 복사하세요.");
+            ui.label(tr(
+                "스위치를 고른 뒤 상세 페이지 본문을 Ctrl+A → Ctrl+C로 복사하세요.",
+            ));
         });
         ui.colored_label(
             MUTED,
-            "여기서 Ctrl+V를 누르면 이름, 제조사, 압력 등 빈칸이 자동으로 채워집니다.",
+            tr("여기서 Ctrl+V를 누르면 이름, 제조사, 압력 등 빈칸이 자동으로 채워집니다."),
         );
         if self.pending.is_none() {
             let mut content=ui.input_mut(|i|{
@@ -269,8 +284,11 @@ impl Editor {
                     (text.contains("Actuation Force")||text.contains("Profile Information")||text.contains("Bottom Out Force"))))?;
                 if let Event::Paste(text)=i.events.remove(pos){Some(text)}else{None}
             });
-            ui.horizontal(|ui| {
-                if ui.add(primary("복사한 사양 붙여넣기  Ctrl+V")).clicked() {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add(primary(tr("복사한 사양 붙여넣기  Ctrl+V")))
+                    .clicked()
+                {
                     content = arboard::Clipboard::new()
                         .and_then(|mut cb| cb.get_text())
                         .ok();
@@ -278,8 +296,8 @@ impl Editor {
                         self.error = "먼저 제품 페이지 전체를 복사해 주세요.".into();
                     }
                 }
-                ui.checkbox(&mut self.auto_photo, "제품 사진 포함")
-                    .on_hover_text("지원하는 판매자 사이트에서 대표 사진을 내려받습니다.");
+                ui.checkbox(&mut self.auto_photo, tr("제품 사진 포함"))
+                    .on_hover_text(tr("지원하는 판매자 사이트에서 대표 사진을 내려받습니다."));
             });
             if let Some(input) = content {
                 self.start_import(ui.ctx(), input);
@@ -288,11 +306,14 @@ impl Editor {
         if self.pending.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("제품 정보를 확인하고 있습니다.");
+                ui.label(tr("제품 정보를 확인하고 있습니다."));
             });
         }
         if self.imported {
-            ui.colored_label(VIOLET, format!("사양을 입력했습니다. {}", self.notice));
+            ui.colored_label(
+                VIOLET,
+                format!("{} {}", tr("사양을 입력했습니다."), self.notice),
+            );
         }
     }
 
@@ -336,11 +357,11 @@ impl Editor {
         ui.horizontal(|ui| {
             let count = self.item.gallery.len() + 1;
             let prev = self.photo_index;
-            if ui.button("이전 사진").clicked() {
+            if ui.button(tr("이전 사진")).clicked() {
                 self.photo_index = (prev + count - 1) % count;
             }
             ui.label(format!("{} / {}", self.photo_index + 1, count));
-            if ui.button("다음 사진").clicked() {
+            if ui.button(tr("다음 사진")).clicked() {
                 self.photo_index = (prev + 1) % count;
             }
             if prev != self.photo_index {
@@ -349,9 +370,9 @@ impl Editor {
                     .and_then(|p| home::texture(ui.ctx(), "photo", p).ok());
             }
             if self.photo_index == 0 {
-                ui.colored_label(VIOLET, "대표 사진");
+                ui.colored_label(VIOLET, tr("대표 사진"));
             } else if editing
-                && ui.button("대표로 지정").clicked()
+                && ui.button(tr("대표로 지정")).clicked()
                 && let Some(main) = &mut self.photo
             {
                 std::mem::swap(main, &mut self.item.gallery[self.photo_index - 1]);
@@ -383,14 +404,14 @@ impl Editor {
             let board = self.item.category == Category::Keyboard;
             if ui
                 .button(if self.preview.is_some() && !board {
-                    "사진 변경"
+                    tr("사진 변경")
                 } else {
-                    "+ 사진 추가"
+                    tr("+ 사진 추가")
                 })
                 .clicked()
             {
-                let picker =
-                    rfd::FileDialog::new().add_filter("이미지", &["png", "jpg", "jpeg", "webp"]);
+                let picker = rfd::FileDialog::new()
+                    .add_filter(tr("이미지"), &["png", "jpg", "jpeg", "webp"]);
                 let paths = if board {
                     picker.pick_files().unwrap_or_default()
                 } else {
@@ -405,10 +426,10 @@ impl Editor {
                     );
                 }
             }
-            if ui.button("사진 붙여넣기  Ctrl+V").clicked() {
+            if ui.button(tr("사진 붙여넣기  Ctrl+V")).clicked() {
                 self.set_photo(ui.ctx(), photo::clipboard());
             }
-            if self.photo.is_some() && ui.button("사진 제거").clicked() {
+            if self.photo.is_some() && ui.button(tr("사진 제거")).clicked() {
                 if self.photo_index > 0 {
                     self.item.gallery.remove(self.photo_index - 1);
                 } else {
@@ -446,28 +467,31 @@ impl Editor {
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(if accessories {
-                    "장착한 액세서리·비품"
+                    tr("장착한 액세서리·비품")
                 } else if board {
-                    "장착한 스위치"
+                    tr("장착한 스위치")
                 } else {
-                    "장착한 키보드"
+                    tr("장착한 키보드")
                 })
                 .font(home::bold(16.)),
             );
             if !board {
-                ui.colored_label(VIOLET, format!("남은 수량 {}개", it.remaining()));
+                ui.colored_label(
+                    VIOLET,
+                    tr("남은 수량 {n}개").replace("{n}", &it.remaining().to_string()),
+                );
             }
         });
         let mut others: Vec<_> = items.iter().filter(|x| x.category == target).collect();
         if others.is_empty() {
-            ui.label(format!(
-                "{} 등록 후 장착 수량을 입력할 수 있습니다.",
-                target.label()
-            ));
+            ui.label(
+                tr("{category} 등록 후 장착 수량을 입력할 수 있습니다.")
+                    .replace("{category}", tr(target.label())),
+            );
             return;
         }
         {
-            ui.add(TextEdit::singleline(filter).hint_text("장착 대상 검색"));
+            ui.add(TextEdit::singleline(filter).hint_text(tr("장착 대상 검색")));
         }
         others.sort_by_key(|x| !it.mounted.contains_key(&x.id.unwrap()));
         let mut found = false;
@@ -488,7 +512,7 @@ impl Editor {
                     };
                     let limit = max.max(n);
                     if ui
-                        .add(DragValue::new(&mut n).range(0..=limit).suffix("개"))
+                        .add(DragValue::new(&mut n).range(0..=limit).suffix(tr("개")))
                         .changed()
                     {
                         if n == 0 {
@@ -502,22 +526,25 @@ impl Editor {
                             .truncate(),
                     );
                     if board {
-                        ui.colored_label(MUTED, format!("최대 {max}개"));
+                        ui.colored_label(
+                            MUTED,
+                            tr("최대 {max}개").replace("{max}", &max.to_string()),
+                        );
                     }
                 })
             });
         }
         if !found {
-            ui.label("검색 결과 없음");
+            ui.label(tr("검색 결과 없음"));
         }
     }
 
     fn form(&mut self, ui: &mut Ui, items: &[Item], groups: &[(Category, String)]) {
         if self.item.id.is_none() {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for cat in Category::ALL {
                     if ui
-                        .selectable_label(self.item.category == cat, cat.label())
+                        .selectable_label(self.item.category == cat, tr(cat.label()))
                         .clicked()
                         && cat != self.item.category
                     {
@@ -561,21 +588,21 @@ impl Editor {
         self.picture(ui);
         let i = &mut self.item;
         let cat = i.category;
-        ui.horizontal(|ui| {
-            ui.label("하위 카테고리");
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("하위 카테고리"));
             ui.add(
                 TextEdit::singleline(&mut i.subgroup)
                     .desired_width(285.)
-                    .hint_text("새 이름 입력 후 저장하면 추가됩니다"),
+                    .hint_text(tr("새 이름 입력 후 저장하면 추가됩니다")),
             );
             ComboBox::from_id_salt("subgroup")
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-                .selected_text("등록된 분류")
+                .selected_text(tr("등록된 분류"))
                 .width(135.)
                 .show_ui(ui, |ui| {
                     let q = filter_box(ui);
                     if ui
-                        .selectable_value(&mut i.subgroup, String::new(), "미분류")
+                        .selectable_value(&mut i.subgroup, String::new(), tr("미분류"))
                         .clicked()
                     {
                         ui.close();
@@ -594,84 +621,84 @@ impl Editor {
                 });
         });
         ui.columns(2, |cols| {
-            field(&mut cols[0], "품목명 *", &mut i.name);
+            field(&mut cols[0], tr("품목명 *"), &mut i.name);
             field(
                 &mut cols[1],
                 if cat == Category::Artisan {
-                    "작가 / 메이커"
+                    tr("작가 / 메이커")
                 } else {
-                    "제조사"
+                    tr("제조사")
                 },
                 &mut i.maker,
             );
         });
-        ui.collapsing("상세 사양 및 튜닝", |ui| {
+        ui.collapsing(tr("상세 사양 및 튜닝"), |ui| {
             ui.columns(2, |cols| {
                 let (a, b) = cat.fields();
-                field(&mut cols[0], a, &mut i.spec);
-                field(&mut cols[1], b, &mut i.variant);
+                field(&mut cols[0], tr(a), &mut i.spec);
+                field(&mut cols[1], tr(b), &mut i.variant);
             });
             if cat == Category::Switch {
                 ui.columns(2, |cols| {
-                    field(&mut cols[0], "바닥압 (gf)", &mut i.bottom_out);
-                    cols[1].checkbox(&mut i.custom, "커스텀 스위치");
+                    field(&mut cols[0], tr("바닥압 (gf)"), &mut i.bottom_out);
+                    cols[1].checkbox(&mut i.custom, tr("커스텀 스위치"));
                 });
             }
             if cat == Category::Keyboard {
                 ui.columns(2, |cols| {
-                    field(&mut cols[0], "색상", &mut i.color);
-                    cols[1].checkbox(&mut i.custom, "커스텀 키보드");
+                    field(&mut cols[0], tr("색상"), &mut i.color);
+                    cols[1].checkbox(&mut i.custom, tr("커스텀 키보드"));
                 });
-                ui.horizontal(|ui| {
-                    ui.label("연결 모드");
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(tr("연결 모드"));
                     let mut tri = i.modes == [true; 3];
-                    if ui.checkbox(&mut tri, "트라이모드").changed() {
+                    if ui.checkbox(&mut tri, tr("트라이모드")).changed() {
                         i.modes = [tri; 3];
                     }
                     ui.separator();
                     for (value, mode) in i.modes.iter_mut().zip(MODES) {
-                        ui.checkbox(value, mode);
+                        ui.checkbox(value, tr(mode));
                     }
                 });
-                choices(ui, "결합 방식", &mut i.mount, options::MOUNTS);
-                choices(ui, "폼 및 하우징 튜닝", &mut i.tuning, options::TUNING);
-                choices(ui, "보강판", &mut i.plate, options::PLATES);
+                choices(ui, tr("결합 방식"), &mut i.mount, options::MOUNTS);
+                choices(ui, tr("폼 및 하우징 튜닝"), &mut i.tuning, options::TUNING);
+                choices(ui, tr("보강판"), &mut i.plate, options::PLATES);
             }
         });
         ui.columns(2, |cols| {
             field(
                 &mut cols[0],
                 if cat == Category::Artisan {
-                    "보관함 / 장착 위치"
+                    tr("보관함 / 장착 위치")
                 } else {
-                    "보관 위치"
+                    tr("보관 위치")
                 },
                 &mut i.location,
             );
-            field(&mut cols[1], "구매처 / 입수 경로", &mut i.seller);
+            field(&mut cols[1], tr("구매처 / 입수 경로"), &mut i.seller);
         });
         ui.horizontal(|ui| {
             if cat != Category::Keyboard {
-                ui.label("보유 수량");
+                ui.label(tr("보유 수량"));
                 ui.add(DragValue::new(&mut i.quantity).range(1..=999999));
             }
-            ui.label("총 구매가");
+            ui.label(tr("총 구매가"));
             ui.add(
                 TextEdit::singleline(&mut self.price)
                     .desired_width(128.)
-                    .hint_text("미입력"),
+                    .hint_text(tr("미입력")),
             );
         });
         currencies(ui, &mut i.currency, &mut self.currency_manual);
         if cat == Category::Keyboard {
             ui.separator();
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.link_caps, "키캡 연결");
+                ui.checkbox(&mut self.link_caps, tr("키캡 연결"));
                 if self.link_caps {
                     let current = items
                         .iter()
                         .find(|x| x.id.is_some_and(|id| i.cap_links.contains(&id)));
-                    let title = current.map_or("키캡 세트 선택", |k| k.name.as_str());
+                    let title = current.map_or(tr("키캡 세트 선택"), |k| k.name.as_str());
                     ComboBox::from_id_salt("caps")
                         .width(336.)
                         .selected_text(title)
@@ -698,37 +725,41 @@ impl Editor {
                                 }
                             }
                             if !found {
-                                ui.label("선택 가능한 키캡이 없습니다.");
+                                ui.label(tr("선택 가능한 키캡이 없습니다."));
                             }
                         });
                 } else {
                     ui.add(
                         TextEdit::singleline(&mut i.keycaps)
-                            .hint_text("장착 키캡 이름 직접 입력")
+                            .hint_text(tr("장착 키캡 이름 직접 입력"))
                             .desired_width(332.),
                     );
                 }
             });
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut self.link_switches, "스위치 연결");
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut self.link_switches, tr("스위치 연결"));
                 if self.link_switches {
-                    ui.label(format!(
-                        "총 {}개 장착",
-                        mounted_count(i, items, Category::Switch)
+                    ui.label(tr("총 {n}개 장착").replace(
+                        "{n}",
+                        &mounted_count(i, items, Category::Switch).to_string(),
                     ));
                 } else {
                     ui.add(
                         TextEdit::singleline(&mut i.switch_name)
-                            .hint_text("스위치 이름 직접 입력")
+                            .hint_text(tr("스위치 이름 직접 입력"))
                             .desired_width(332.),
                     );
                 }
             });
             if self.link_switches {
                 if self.item.id.is_none() {
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.bundled, false, "기존 재고 연결");
-                        ui.selectable_value(&mut self.bundled, true, "완제 포함 스위치 신규 등록");
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(&mut self.bundled, false, tr("기존 재고 연결"));
+                        ui.selectable_value(
+                            &mut self.bundled,
+                            true,
+                            tr("완제 포함 스위치 신규 등록"),
+                        );
                     });
                 }
                 if self.bundled {
@@ -738,30 +769,36 @@ impl Editor {
                 }
             }
             let parts = mounted_count(&self.item, items, Category::Accessory);
-            CollapsingHeader::new(format!("액세서리·비품 연결  ·  {parts}개 장착 중"))
-                .id_salt("parts_mount")
-                .show(ui, |ui| self.links(ui, items, true));
+            CollapsingHeader::new(
+                tr("액세서리·비품 연결  ·  {parts}개 장착 중")
+                    .replace("{parts}", &parts.to_string()),
+            )
+            .id_salt("parts_mount")
+            .show(ui, |ui| self.links(ui, items, true));
         } else if matches!(cat, Category::Switch | Category::Accessory) {
             let count = i.mounted.values().sum::<i64>();
-            CollapsingHeader::new(format!("키보드별 장착 수량  ·  {count}개 장착 중"))
-                .id_salt("switch_mount")
-                .show(ui, |ui| self.links(ui, items, false));
+            CollapsingHeader::new(
+                tr("키보드별 장착 수량  ·  {count}개 장착 중")
+                    .replace("{count}", &count.to_string()),
+            )
+            .id_salt("switch_mount")
+            .show(ui, |ui| self.links(ui, items, false));
         }
-        field(ui, "메모", &mut self.item.notes);
+        field(ui, tr("메모"), &mut self.item.notes);
         let mut remove = None;
         for (index, (label, value)) in self.item.extra.iter_mut().enumerate() {
             ui.horizontal(|ui| {
                 ui.add(
                     TextEdit::singleline(label)
                         .desired_width(180.)
-                        .hint_text("항목명"),
+                        .hint_text(tr("항목명")),
                 );
                 ui.add(
                     TextEdit::singleline(value)
                         .desired_width(320.)
-                        .hint_text("값"),
+                        .hint_text(tr("값")),
                 );
-                if ui.button("제거").clicked() {
+                if ui.button(tr("제거")).clicked() {
                     remove = Some(index);
                 }
             });
@@ -769,7 +806,7 @@ impl Editor {
         if let Some(index) = remove {
             self.item.extra.remove(index);
         }
-        if ui.button("+ 사용자 항목 추가").clicked() {
+        if ui.button(tr("+ 사용자 항목 추가")).clicked() {
             self.item.extra.push(Default::default());
         }
     }
@@ -825,7 +862,7 @@ impl Editor {
                     VIOLET,
                     format!(
                         "{}  ·  #{}",
-                        item.category.label(),
+                        tr(item.category.label()),
                         item.id.unwrap_or_default()
                     ),
                 );
@@ -842,63 +879,64 @@ impl Editor {
                             });
                         }
                         let mut rows = Vec::<(&str, String)>::new();
-                        rows.push(("제조사 / 작가", item.maker.clone()));
-                        rows.push(("하위 카테고리", item.subgroup.clone()));
+                        rows.push((tr("제조사 / 작가"), item.maker.clone()));
+                        rows.push((tr("하위 카테고리"), item.subgroup.clone()));
                         if item.custom {
-                            rows.push(("구분", "커스텀".into()));
+                            rows.push((tr("구분"), tr("커스텀").into()));
                         }
                         let (a, b) = item.category.fields();
-                        rows.push((a, item.spec.clone()));
-                        rows.push((b, item.variant.clone()));
+                        rows.push((tr(a), item.spec.clone()));
+                        rows.push((tr(b), item.variant.clone()));
                         if item.category == Category::Keyboard {
-                            rows.push(("색상", item.color.clone()));
+                            rows.push((tr("색상"), item.color.clone()));
                             let mut modes = MODES
                                 .into_iter()
                                 .zip(item.modes)
-                                .filter_map(|(m, on)| on.then_some(m))
+                                .filter_map(|(m, on)| on.then_some(tr(m)))
                                 .collect::<Vec<_>>()
                                 .join(" · ");
                             if item.modes == [true; 3] {
-                                modes = format!("트라이모드 ({modes})");
+                                modes = format!("{} ({modes})", tr("트라이모드"));
                             }
                             rows.extend([
-                                ("연결 모드", modes),
-                                ("결합 방식", item.mount.clone()),
-                                ("폼 및 하우징 튜닝", item.tuning.clone()),
-                                ("보강판", item.plate.clone()),
+                                (tr("연결 모드"), modes),
+                                (
+                                    tr("결합 방식"),
+                                    options::display(&item.mount, options::MOUNTS),
+                                ),
+                                (
+                                    tr("폼 및 하우징 튜닝"),
+                                    options::display(&item.tuning, options::TUNING),
+                                ),
+                                (tr("보강판"), options::display(&item.plate, options::PLATES)),
                             ]);
                             if item.cap_links.is_empty() {
-                                rows.push(("장착 키캡", item.keycaps.clone()));
+                                rows.push((tr("장착 키캡"), item.keycaps.clone()));
                             }
                             if mounted_count(item, items, Category::Switch) == 0 {
-                                rows.push(("스위치", item.switch_name.clone()));
+                                rows.push((tr("스위치"), item.switch_name.clone()));
                             }
                         } else if matches!(item.category, Category::Switch | Category::Accessory) {
-                            rows.push(("바닥압 (gf)", item.bottom_out.clone()));
+                            rows.push((tr("바닥압 (gf)"), item.bottom_out.clone()));
                             rows.push((
-                                "재고",
-                                format!(
-                                    "총 보유 {}개  ·  장착 {}개  ·  잔여 {}개",
-                                    item.quantity,
-                                    item.quantity - item.remaining(),
-                                    item.remaining()
-                                ),
+                                tr("재고"),
+                                crate::i18n::stock(item.quantity, item.remaining()),
                             ));
                         } else {
-                            rows.push(("보유 수량", item.quantity.to_string()));
+                            rows.push((tr("보유 수량"), item.quantity.to_string()));
                         }
                         rows.extend([
-                            ("보관 위치", item.location.clone()),
-                            ("구매처", item.seller.clone()),
+                            (tr("보관 위치"), item.location.clone()),
+                            (tr("구매처"), item.seller.clone()),
                         ]);
                         if let Some(price) = item.price {
                             rows.push((
-                                "총 구매가",
+                                tr("총 구매가"),
                                 format!("{} {}", item.currency, money(price.into())),
                             ));
                         }
                         rows.extend(item.extra.iter().map(|(k, v)| (k.as_str(), v.clone())));
-                        rows.push(("메모", item.notes.clone()));
+                        rows.push((tr("메모"), item.notes.clone()));
                         for (label, val) in rows {
                             if val.trim().is_empty() {
                                 continue;
@@ -911,7 +949,7 @@ impl Editor {
                             });
                         }
                         if !self.history.is_empty() {
-                            ui.collapsing("빌드 변경 이력", |ui| {
+                            ui.collapsing(tr("빌드 변경 이력"), |ui| {
                                 for (time, summary) in &self.history {
                                     ui.colored_label(VIOLET, time);
                                     ui.add(Label::new(summary).wrap());
@@ -920,18 +958,17 @@ impl Editor {
                         }
                         if !item.cap_links.is_empty() || !item.mounted.is_empty() {
                             ui.separator();
-                            ui.label(RichText::new("연결된 소장품").font(home::bold(16.)));
+                            ui.label(RichText::new(tr("연결된 소장품")).font(home::bold(16.)));
                             for target in items {
                                 let Some(id) = target.id else { continue };
                                 if item.cap_links.contains(&id) || item.mounted.contains_key(&id) {
-                                    let n = item
-                                        .mounted
-                                        .get(&id)
-                                        .map_or(String::new(), |qty| format!(" · {qty}개"));
+                                    let n = item.mounted.get(&id).map_or(String::new(), |qty| {
+                                        format!(" · {qty}{}", tr("개"))
+                                    });
                                     if ui
                                         .link(format!(
                                             "{}  ·  {} (#{id}){n}",
-                                            target.category.label(),
+                                            tr(target.category.label()),
                                             target.name
                                         ))
                                         .clicked()
@@ -944,15 +981,16 @@ impl Editor {
                     });
                 ui.separator();
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(primary("수정")).clicked() {
+                    if ui.add(primary(tr("수정"))).clicked() {
                         self.read_only = false;
                         self.from_view = true;
                     }
-                    if item.category == Category::Keyboard && ui.button("공유용 스냅샷").clicked()
+                    if item.category == Category::Keyboard
+                        && ui.button(tr("공유용 스냅샷")).clicked()
                     {
                         self.snapshot.active = true;
                     }
-                    if ui.button("닫기").clicked() {
+                    if ui.button(tr("닫기")).clicked() {
                         out = Some(Outcome::Cancel);
                     }
                 });
@@ -984,9 +1022,9 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.set_width(650.);
                 let title = if self.item.id.is_some() {
-                    format!("{} 정보 수정", self.item.category.label())
+                    tr("{category} 정보 수정").replace("{category}", tr(self.item.category.label()))
                 } else {
-                    "소장품 등록".into()
+                    tr("소장품 등록").into()
                 };
                 ui.heading(title);
                 ScrollArea::vertical()
@@ -995,13 +1033,13 @@ impl Editor {
                     .show(ui, |ui| self.form(ui, items, groups));
                 ui.separator();
                 if !self.error.is_empty() {
-                    ui.colored_label(Color32::DARK_RED, &self.error);
+                    ui.colored_label(Color32::DARK_RED, tr(&self.error));
                 }
                 ui.horizontal(|ui| {
                     if let Some(id) = self.item.id {
                         if self.confirm {
                             if ui
-                                .button(RichText::new("삭제 확정").color(Color32::DARK_RED))
+                                .button(RichText::new(tr("삭제 확정")).color(Color32::DARK_RED))
                                 .clicked()
                             {
                                 match store.delete(id) {
@@ -1009,16 +1047,16 @@ impl Editor {
                                     Err(e) => self.error = e.to_string(),
                                 }
                             }
-                            if ui.button("유지").clicked() {
+                            if ui.button(tr("유지")).clicked() {
                                 self.confirm = false;
                             }
-                        } else if ui.button("삭제").clicked() {
+                        } else if ui.button(tr("삭제")).clicked() {
                             self.confirm = true;
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
-                            .add_enabled(self.pending.is_none(), primary("저장"))
+                            .add_enabled(self.pending.is_none(), primary(tr("저장")))
                             .clicked()
                         {
                             self.item.name = self.item.name.trim().into();
@@ -1046,7 +1084,7 @@ impl Editor {
                                 Err(e) => self.error = e,
                             }
                         }
-                        if ui.button("취소").clicked() {
+                        if ui.button(tr("취소")).clicked() {
                             result = Some(Outcome::Cancel);
                         }
                     });
