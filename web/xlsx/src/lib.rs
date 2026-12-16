@@ -1,4 +1,4 @@
-//! 한 건의 XLSX를 읽은 뒤 Web Worker와 함께 해제한다.
+//! 가져오기와 공유 작업이 끝나면 Web Worker와 함께 해제한다.
 #[allow(dead_code)]
 #[path = "../../../src/model.rs"]
 mod model;
@@ -8,6 +8,8 @@ mod share_format;
 mod sheet_photos;
 #[path = "../../../src/sheet_plan.rs"]
 mod sheet_plan;
+#[path = "../../../src/snapshot.rs"]
+mod snapshot;
 #[path = "../../../src/xlsx.rs"]
 mod xlsx;
 use std::cell::RefCell;
@@ -32,6 +34,13 @@ pub fn share_decode(text: &str, existing: &str) -> Result<String, String> {
     let items =
         serde_json::from_str::<Vec<model::Item>>(existing).map_err(|_| share_format::INVALID)?;
     serialize(share_format::decode(text, &items)?)
+}
+
+#[wasm_bindgen]
+pub fn snapshot_decode(file: &[u8], existing: &str) -> Result<String, String> {
+    let items =
+        serde_json::from_str::<Vec<model::Item>>(existing).map_err(|_| share_format::INVALID)?;
+    serialize(snapshot::open(file, &items)?)
 }
 
 fn serialize(mut data: sheet_plan::Preview) -> Result<String, String> {

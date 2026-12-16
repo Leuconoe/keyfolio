@@ -1,4 +1,4 @@
-import init, { share_encode, share_decode, photo } from './keyfolio_xlsx.js'
+import init, { share_encode, share_decode, snapshot_decode, photo } from './keyfolio_xlsx.js'
 
 // 원본 파일의 메타데이터는 빼고 대표 사진의 픽셀만 다시 저장한다.
 async function cover(bytes) {
@@ -14,7 +14,7 @@ async function cover(bytes) {
   } finally { bitmap.close() }
 }
 
-self.onmessage = async ({data:{items, text, covers}}) => {
+self.onmessage = async ({data:{items, text, covers, png}}) => {
   try {
     await init()
     if (covers) {
@@ -33,7 +33,8 @@ self.onmessage = async ({data:{items, text, covers}}) => {
       self.postMessage({code:share_encode(JSON.stringify(rows))})
       return
     }
-    const plan = JSON.parse(share_decode(text,JSON.stringify(items)))
+    const existing = JSON.stringify(items)
+    const plan = JSON.parse(png ? snapshot_decode(png,existing) : share_decode(text,existing))
     const transfers = []
     for (const [index,row] of plan.rows.entries()) {
       row.photo = photo(index)

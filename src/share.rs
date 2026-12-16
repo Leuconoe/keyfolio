@@ -145,16 +145,42 @@ impl Share {
         }
         if ui.button(tr("공유 파일 열기")).clicked()
             && let Some(path) = rfd::FileDialog::new()
-                .add_filter("Base64", &["txt", "b64"])
+                .add_filter("Keyfolio", &["txt", "b64", "png"])
                 .pick_file()
         {
-            let mut text = String::new();
-            let result = fs::File::open(path)
-                .and_then(|f| f.take(MAX as u64 + 1).read_to_string(&mut text))
-                .map(|_| text)
-                .map_err(|_| INVALID.to_string());
-            self.read(result, items);
+            *self = Self::default();
+            let mut bytes = Vec::new();
+            let result = fs::File::open(&path)
+                .and_then(|f| f.take(MAX as u64 + 1).read_to_end(&mut bytes))
+                .map_err(|_| INVALID.to_string())
+                .and_then(|size| {
+                    if size > MAX {
+                        return Err(TOO_BIG.into());
+                    }
+                    if path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+                    {
+                        crate::snapshot::open(&bytes, items)
+                    } else {
+                        open(std::str::from_utf8(&bytes).map_err(|_| INVALID)?, items)
+                    }
+                });
+            match result {
+                Ok(plan) => {
+                    self.selected = plan
+                        .rows
+                        .iter()
+                        .position(|r| r.row.item.category == Category::Keyboard)
+                        .unwrap_or(0);
+                    self.preview = Some(plan);
+                }
+                Err(e) => self.message = e,
+            }
         }
+        ui.label(tr(
+            "Base64 텍스트 또는 Keyfolio 스냅샷 원본 PNG를 선택하세요.",
+        ));
         if !self.message.is_empty() {
             ui.label(tr(&self.message));
         }
