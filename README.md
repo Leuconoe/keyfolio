@@ -1,6 +1,6 @@
 # Keyfolio
 
-[소개 페이지](https://leuconoe.github.io/keyfolio/) · [Windows 자동 빌드](https://github.com/Leuconoe/keyfolio/actions/workflows/windows.yml) · [이슈 목록](https://github.com/Leuconoe/keyfolio/issues)
+[소개 페이지](https://leuconoe.github.io/keyfolio/) · [최신 Windows 버전](https://github.com/Leuconoe/keyfolio/releases/latest) · [Windows 자동 빌드](https://github.com/Leuconoe/keyfolio/actions/workflows/windows.yml) · [이슈 목록](https://github.com/Leuconoe/keyfolio/issues)
 
 어떤 키보드에 어떤 스위치를 몇 개 꽂았는지, 서랍에 몇 개가 남았는지 한눈에 확인하는 개인용 키보드 컬렉션 앱입니다. 키보드와 스위치, 키캡 세트, 아티산, 액세서리를 사진과 함께 내 PC에 보관합니다.
 
@@ -8,7 +8,7 @@
 
 ## 시작하기
 
-자동 빌드에서 성공한 실행을 열고 **Artifacts**의 Windows ZIP을 내려받습니다. 압축을 풀고 `keyfolio.exe`를 실행하세요. 공식 빌드는 이슈 접수용 Worker 주소가 설정되어 있습니다.
+[최신 릴리스](https://github.com/Leuconoe/keyfolio/releases/latest)의 **Assets**에서 `Keyfolio-v…-windows-x64.zip`을 내려받습니다. 압축을 풀고 `keyfolio.exe`를 실행하세요. 공식 빌드는 이슈 접수용 Worker 주소가 설정되어 있습니다.
 
 ### 소스에서 실행하기
 
@@ -107,7 +107,7 @@ cargo clippy --locked --all-targets -- -D warnings
 
 [GitHub Pages 소개 페이지](docs/index.html)는 정적 웹사이트입니다. 앱은 Windows x64에서 테스트했습니다. 웹 앱으로 옮길 때는 egui의 WebRunner와 함께 저장소, 파일 처리, 클립보드 및 외부 요청을 브라우저용으로 분리해야 합니다.
 
-소개 페이지 파일을 `main`에 올리면 Pages에 자동 배포합니다. 앱 변경 시 Windows에서 검사와 테스트를 통과한 ZIP을 30일 동안 보관합니다. `Cargo.toml` 버전에 맞춘 `vX.Y.Z` 태그를 푸시하면 GitHub Releases에 ZIP과 SHA-256 체크섬을 게시합니다. Worker는 별도 배포하며 토큰은 Cloudflare Secret으로만 관리합니다.
+개발은 `develop`에서 진행합니다. `main`에 병합하면 Windows에서 검사와 테스트를 거쳐 GitHub Releases에 ZIP과 SHA-256 체크섬을 게시합니다. `main`에 직접 푸시해도 같은 작업이 실행됩니다. 첫 릴리스 태그는 `Cargo.toml`의 버전으로 정하고, 같은 버전의 후속 빌드에는 `-build.실행번호`를 붙입니다. 소개 페이지 파일이 바뀌면 Pages도 자동 배포합니다. Worker는 별도 배포하며 토큰은 Cloudflare Secret으로만 관리합니다.
 
 테스트는 로컬에서 실행하며 실제 외부 서비스에 데이터를 보내지 않습니다.
 
