@@ -1,5 +1,6 @@
 import { openCollection } from './db.js'
 import { categories, money, escapeHTML as esc } from './shared.js'
+import { reportIssue } from './report.js'
 import { edit } from './editor.js'
 import { filterSpec, specKeywords } from './search.js'
 
@@ -131,6 +132,7 @@ function render() {
   const terms = search.value.toLowerCase().trim().split(/\s+/)
   const purchasing = page === 'purchases'
   const active = [category,disposal.value,specFilter.value,group.value].filter(Boolean).length
+  $('#filter-toggle').classList.toggle('active',active>0)
   $('#filter-toggle').textContent = active ? '필터 · '+active : '필터'
   const found = items.filter(item => {
     if ((category && item.category !== category) || (purchasing && item.price == null && item.disposal_price == null && !item.purchase_date) ||
@@ -337,9 +339,13 @@ function settings() {
     <h3>데이터 관리</h3>
     <div class="row"><button id="snapshot">스냅샷 가져오기</button><button id="excel">Excel 가져오기</button>
       <button data-storage>DB 가져오기 · 내보내기 →</button></div>
+    <h3>도움말</h3>
+    <div class="row"><button id="report-issue">이슈 리포트</button>
+      <span class="muted">GitHub 계정 없이 문제를 신고할 수 있습니다.</span></div>
     <p><a href="../" target="_blank" rel="noopener">데스크톱 버전 안내 ↗</a> · <a href="sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js 라이선스</a></p>`,
     '<button class="primary" id="done">완료</button>')
   $('#done').onclick = () => dialog.close()
+  $('#report-issue').onclick = () => reportIssue(dialog,modal,settings)
   $('#snapshot').onclick = () => importFile(true)
   $('#excel').onclick = () => importFile(false)
   $('#hide-totals').onchange = event => {
@@ -449,6 +455,7 @@ async function start() {
   $('#storage').onclick = settings
   window.addEventListener('hashchange',route)
   document.addEventListener('keydown',e => {
+    if (dialog.open) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()
       find()
