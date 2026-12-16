@@ -218,6 +218,8 @@ impl App {
         }
         if purchases {
             filtered.sort_by(|a, b| b.purchase_date.cmp(&a.purchase_date));
+        }
+        if purchases && !self.pref.hide_purchase_totals {
             let mut totals = BTreeMap::<&str, i128>::new();
             for item in &filtered {
                 if let Some(price) = item.price {

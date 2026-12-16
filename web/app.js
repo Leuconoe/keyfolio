@@ -16,6 +16,8 @@ function clearGallery() {
 }
 dialog.addEventListener('close', () => { if (!dialog.open) clearGallery() })
 let db, items, page, category, toastTimer
+const totalsKey = 'keyfolio-hide-purchase-totals'
+let hidePurchaseTotals = false
 
 const pair = (label, value) => value ? `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>` : ''
 const name = item => [item.maker, item.name].filter(Boolean).join(' ')
@@ -120,8 +122,8 @@ function render() {
     return terms.every(word => words.includes(word))
   })
   let summary = `${found.length}개 품목`
-  if (purchasing) {
-    found.sort((a,b) => b.purchase_date.localeCompare(a.purchase_date))
+  if (purchasing) found.sort((a,b) => b.purchase_date.localeCompare(a.purchase_date))
+  if (purchasing && !hidePurchaseTotals) {
     const totals = new Map()
     for (const {currency,price} of found) {
       if (price != null) totals.set(currency, (totals.get(currency) ?? 0n) + BigInt(price))
@@ -209,7 +211,10 @@ function editor(item) {
 
 function storage() {
   if (!db) return
-  modal('데이터 관리', `
+  modal('설정 및 데이터 관리', `
+    <h3>구매 내역</h3>
+    <label class="check"><input type="checkbox" id="hide-totals" ${hidePurchaseTotals ? 'checked' : ''}>총 금액 숨김</label>
+    <p class="muted">통화별 합계만 숨깁니다. 개별 품목의 구매가는 계속 표시됩니다.</p>
     <h3>이 브라우저에 ${items.length}개 품목이 있습니다.</h3>
     <p>데이터는 이 기기의 브라우저에 저장됩니다. 다른 기기나 데스크톱 앱과 자동으로 동기화되지 않습니다.</p>
     <h3>SQLite 백업</h3>
@@ -220,6 +225,15 @@ function storage() {
     <input id="file" type="file" accept=".sqlite3,.db,.sqlite" aria-label="가져올 SQLite 파일">
     <p><a href="../" target="_blank" rel="noopener">데스크톱 버전 안내 ↗</a> · <a href="sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js 라이선스</a></p>`,
     '<button class="primary" id="import" disabled>DB 가져오기</button>')
+  $('#hide-totals').onchange = event => {
+    hidePurchaseTotals = event.target.checked
+    if (page === 'purchases') render()
+    try {
+      localStorage.setItem(totalsKey, String(hidePurchaseTotals))
+    } catch {
+      dialog.querySelector('.error').textContent = '설정을 저장할 수 없어 현재 탭에만 적용합니다.'
+    }
+  }
   $('#download').onclick = () => {
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([db.exportBytes()], {type:'application/vnd.sqlite3'}))
@@ -265,6 +279,13 @@ async function start() {
   if (!response.ok) throw new Error('저장 형식을 읽을 수 없습니다.')
   db = await openCollection(await window.initSqlJs(), await response.text())
   refresh()
+  try { hidePurchaseTotals = localStorage.getItem(totalsKey) === 'true' } catch {}
+  window.addEventListener('storage', event => {
+    if (event.key !== totalsKey) return
+    hidePurchaseTotals = event.newValue === 'true'
+    if ($('#hide-totals')) $('#hide-totals').checked = hidePurchaseTotals
+    if (page === 'purchases') render()
+  })
   try { view.value = localStorage.getItem('keyfolio-view') || 'thumb' } catch {}
   if (!view.value) view.value = 'thumb'
   route()
