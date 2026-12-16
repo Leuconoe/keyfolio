@@ -11,11 +11,24 @@ pub struct Store(pub(crate) Connection);
 
 impl Store {
     pub fn open() -> Result<Self> {
-        let dir = dirs::data_local_dir()
+        Self::open_beside(&std::env::current_exe()?)
+    }
+
+    fn open_beside(executable: &std::path::Path) -> Result<Self> {
+        let dir = executable
+            .parent()
             .ok_or("로컬 저장 경로를 찾을 수 없습니다.")?
-            .join("KeyboardsManager");
-        std::fs::create_dir_all(&dir)?;
-        Self::init(Connection::open(dir.join("collection.sqlite3"))?)
+            .join("data");
+        let path = dir.join("collection.sqlite3");
+        let open = || -> Result<Self> {
+            std::fs::create_dir_all(&dir)?;
+            let db = Connection::open(&path)?;
+            if db.is_readonly(rusqlite::MAIN_DB)? {
+                return Err("데이터베이스가 읽기 전용입니다.".into());
+            }
+            Self::init(db)
+        };
+        open().map_err(|e|format!("Keyfolio 데이터를 열 수 없습니다.\n{}\n{}\n실행 파일과 data 폴더를 쓰기 가능한 위치에 두세요.",path.display(),e).into())
     }
 
     pub(crate) fn init(db: Connection) -> Result<Self> {
@@ -368,6 +381,38 @@ fn read_info(db: &Connection, id: i64) -> Result<Item> {
 mod tests {
     use super::*;
     use crate::prebuilt::Prebuilt;
+
+    #[test]
+    fn portable_database_and_settings_follow_the_executable() -> Result<()> {
+        let nonce: String =
+            Connection::open_in_memory()?
+                .query_row("SELECT hex(randomblob(12))", [], |r| r.get(0))?;
+        let root = std::env::temp_dir().join(format!("keyfolio-portable-{nonce}"));
+        let app = root.join("휴대용 앱");
+        let moved = root.join("moved");
+        let path = "data/collection.sqlite3";
+        let mut store = Store::open_beside(&app.join("keyfolio.exe"))?;
+        assert!(app.join(path).is_file());
+        let mut pref = crate::settings::Preferences::load(&store);
+        pref.currency = "USD".into();
+        pref.tutorial_seen = true;
+        pref.save(&store)?;
+        let mut item = Item::new(Category::Keyboard);
+        item.name = "Portable".into();
+        store.save(&item, None)?;
+        drop(store);
+        std::fs::rename(&app, &moved)?;
+        let store = Store::open_beside(&moved.join("keyfolio.exe"))?;
+        assert!(crate::settings::Preferences::load(&store) == pref);
+        assert_eq!(store.load()?[0].name, "Portable");
+        assert!(!app.exists());
+        drop(store);
+        std::fs::remove_file(moved.join(path))?;
+        std::fs::remove_dir(moved.join("data"))?;
+        std::fs::remove_dir(moved)?;
+        std::fs::remove_dir(root)?;
+        Ok(())
+    }
 
     #[test]
     fn history_retains_names_and_follows_mounts_in_both_directions() -> Result<()> {

@@ -99,3 +99,22 @@ PNG 저장|Save PNG|保存 PNG|儲存 PNG|Salvar PNG
 분류|Category|类别|類別|Categoria
 잔여 / 보유|Free / total|剩余 / 总计|剩餘 / 總計|Livre / total
 작업|Actions|操作|操作|Ações
+공개 닉네임|Public nickname|公开昵称|公開暱稱|Apelido público
+닉네임 입력|Enter a nickname|输入昵称|輸入暱稱|Digite um apelido
+기본 구성|Basic layout|默认布局|預設版面|Layout básico
+기본 닉네임|Default nickname|默认昵称|預設暱稱|Apelido padrão
+선택 사항|Optional|可选|選填|Opcional
+스냅샷에서 공개 닉네임을 선택할 때만 표시합니다.|Only shown when you enable Public nickname in a snapshot.|仅在快照中勾选公开昵称时显示。|僅在快照中勾選公開暱稱時顯示。|Aparece apenas ao ativar o apelido público na imagem.
+설정 튜토리얼 다시 보기|Replay setup guide|重新查看设置教程|重新檢視設定教學|Rever guia de configuração
+건너뛰기|Skip|跳过|略過|Pular
+Keyfolio에 오신 것을 환영합니다|Welcome to Keyfolio|欢迎使用 Keyfolio|歡迎使用 Keyfolio|Boas-vindas ao Keyfolio
+컬렉션 기본 설정|Collection preferences|收藏偏好设置|收藏偏好設定|Preferências da coleção
+새 소장품의 구매 통화를 선택하세요.|Choose the default currency for new items.|选择新藏品的默认购买货币。|選擇新收藏的預設購買貨幣。|Escolha a moeda padrão para novos itens.
+첫 소장품 등록하기|Add your first item|添加第一件藏品|新增第一件收藏|Adicione seu primeiro item
+소장품 등록에서 카테고리를 고르고 이름과 수량을 입력하세요.|Choose Add item, pick a category and enter a name and quantity.|点击添加藏品，选择类别后输入名称和数量。|點選新增收藏，選擇類別並輸入名稱和數量。|Em Adicionar, escolha uma categoria e informe o nome e a quantidade.
+키보드에 스위치를 연결하면 장착 수량과 남은 수량을 볼 수 있습니다.|Link switches to a keyboard to track installed and available quantities.|将轴体关联到键盘，即可查看已安装和剩余数量。|將軸體連結至鍵盤即可查看已安裝和剩餘數量。|Vincule os switches a um teclado para ver quantos estão em uso e quantos restam.
+키보드 보기에서 공유용 스냅샷을 만들고 공개할 사양을 선택하세요.|Open a keyboard, choose Share snapshot and select the details to include.|在键盘详情中选择分享快照，勾选要公开的规格。|在鍵盤詳細資料中選擇分享快照，勾選要公開的規格。|Abra o teclado, escolha Compartilhar imagem e selecione os dados que deseja incluir.
+설정에서 언제든지 다시 볼 수 있습니다.|You can replay this guide in Settings.|可随时在设置中重新查看。|可隨時在設定中重新檢視。|Você pode rever este guia em Configurações.
+이전|Back|上一步|上一步|Voltar
+시작하기|Get started|开始使用|開始使用|Começar
+다음|Next|下一步|下一步|Avançar
