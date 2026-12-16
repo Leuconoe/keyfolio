@@ -58,7 +58,7 @@ pub fn read(bytes: &[u8], existing: &[Item]) -> Result<Preview, String> {
         }
     }
     drop(zip);
-    let xlsx::Plan { mut rows, errors } = xlsx::parse(bytes)?;
+    let xlsx::Plan { rows, errors } = xlsx::parse(bytes)?;
     if rows.is_empty() && errors.is_empty() {
         return Err("등록할 수 있는 품목이 없습니다.".into());
     }
@@ -68,6 +68,17 @@ pub fn read(bytes: &[u8], existing: &[Item]) -> Result<Preview, String> {
     } else {
         Default::default()
     };
+    Ok(assemble(rows, errors, existing, |row| {
+        photos.remove(&(row.sheet.clone(), row.number))
+    }))
+}
+
+pub(crate) fn assemble(
+    mut rows: Vec<xlsx::Row>,
+    errors: Vec<String>,
+    existing: &[Item],
+    mut cover: impl FnMut(&xlsx::Row) -> Option<Vec<u8>>,
+) -> Preview {
     let known: HashSet<_> = existing.iter().map(identity).collect();
     // 연결 대상이 중복으로 빠진 경우에도 임의로 기존 재고를 사용하지 않는다.
     rows.sort_by_key(|row| row.item.category == Category::Keyboard);
@@ -79,11 +90,11 @@ pub fn read(bytes: &[u8], existing: &[Item]) -> Result<Preview, String> {
         if skip {
             skipped.insert(row.key.clone());
         }
-        let photo = photos.remove(&(row.sheet.clone(), row.number));
+        let photo = cover(&row);
         entries.push(Entry { row, skip, photo });
     }
-    Ok(Preview {
+    Preview {
         rows: entries,
         errors,
-    })
+    }
 }
