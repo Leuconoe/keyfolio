@@ -2,11 +2,6 @@ name: Windows x64
 on:
   push:
     branches: [main]
-    tags: ['v*']
-    paths-ignore: ['docs/**', '*.md', '.github/workflows/pages.yml']
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -48,7 +43,6 @@ jobs:
           ./scripts/package.ps1
           $zip = @(Get-ChildItem target/dist/Keyfolio-v*-windows-x64.zip)
           if ($zip.Count -ne 1) { throw 'Expected one package' }
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $zip[0].Name -cne "Keyfolio-$env:GITHUB_REF_NAME-windows-x64.zip") { throw 'Tag must match Cargo.toml version' }
           "filename=$($zip[0].Name)" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -57,20 +51,41 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
+    concurrency: keyfolio-releases
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ${{ needs.build.outputs.filename }}
-          skip-decompress: true
-      - name: 버전 태그에 ZIP과 체크섬 게시
+      - name: GitHub Releases에 Windows ZIP과 체크섬 게시
         env:
           GH_TOKEN: ${{ github.token }}
           ZIP: ${{ needs.build.outputs.filename }}
         run: |
+          set -euo pipefail
+          unzip -tq "$ZIP"
+          version="${ZIP#Keyfolio-}"
+          version="${version%-windows-x64.zip}"
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" --jq '.[] | [.ref, .object.sha] | @tsv')
+          tag="$version"
+          if grep -qF "refs/tags/$version"$'\t' <<< "$refs"; then
+            tag="$version-build.$GITHUB_RUN_NUMBER"
+          fi
+          if grep -qF $'\t'"$GITHUB_SHA" <<< "$refs"; then
+            echo "이미 게시한 커밋입니다."
+            exit 0
+          fi
           sha256sum "$ZIP" > "$ZIP.sha256"
-          gh release create "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" --verify-tag --repo "$GITHUB_REPOSITORY" --title "Keyfolio $GITHUB_REF_NAME" --generate-notes
+          latest=false
+          if [[ $(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha) == "$GITHUB_SHA" ]]; then
+            latest=true
+          fi
+          gh release create "$tag" "$ZIP" "$ZIP.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
+            --title "Keyfolio $tag" --generate-notes \
+            --notes "Windows x64용 **$ZIP**을 내려받아 압축을 풀고 **keyfolio.exe**를 실행하세요. 업데이트 전에는 기존 앱을 종료하세요."
