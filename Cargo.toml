@@ -1,6 +1,6 @@
 [package]
 name = "keyfolio"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 
 [dependencies]
@@ -12,7 +12,6 @@ scraper = "0.24"
 eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "wgpu", "clipboard", "links", "x11", "wayland"] }
 arboard = "3.7"
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
-dirs = "6"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rfd = "0.17"
 serde = { version = "1.0.230", features = ["derive"] }
