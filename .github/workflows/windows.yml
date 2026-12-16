@@ -1,0 +1,76 @@
+name: Windows x64
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['docs/**', '*.md', '.github/workflows/pages.yml']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      KEYFOLIO_REPORT_URL: ${{ vars.KEYFOLIO_REPORT_URL }}
+      CARGO_TERM_COLOR: always
+    outputs:
+      filename: ${{ steps.package.outputs.filename }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 빌드 도구 준비
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/release
+          key: windows-x64-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
+          restore-keys: windows-x64-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
+      - name: Worker와 Rust 코드 검사
+        run: |
+          node worker/test.mjs && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
+      - name: 단위 테스트
+        run: cargo test --release --locked
+      - name: Windows ZIP 생성 및 검증
+        id: package
+        run: |
+          ./scripts/package.ps1
+          $zip = @(Get-ChildItem target/dist/Keyfolio-v*-windows-x64.zip)
+          if ($zip.Count -ne 1) { throw 'Expected one package' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $zip[0].Name -cne "Keyfolio-$env:GITHUB_REF_NAME-windows-x64.zip") { throw 'Tag must match Cargo.toml version' }
+          "filename=$($zip[0].Name)" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: target/dist/${{ steps.package.outputs.filename }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.build.outputs.filename }}
+          skip-decompress: true
+      - name: 버전 태그에 ZIP과 체크섬 게시
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ needs.build.outputs.filename }}
+        run: |
+          sha256sum "$ZIP" > "$ZIP.sha256"
+          gh release create "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" --verify-tag --repo "$GITHUB_REPOSITORY" --title "Keyfolio $GITHUB_REF_NAME" --generate-notes

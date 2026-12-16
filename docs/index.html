@@ -65,12 +65,12 @@
         <div>
           <p class="eyebrow">Windows · x64</p>
           <h2>내 PC에서 시작하기</h2>
-          <p>처음 빌드할 때 인터넷 연결이 필요합니다. 실행 후에는 로그인 없이 소장품을 등록하고 검색할 수 있습니다.</p>
-          <a class="button primary" href="https://github.com/Leuconoe/keyfolio">GitHub 저장소 열기 ↗</a>
+          <p>GitHub에 로그인한 뒤 최신 성공 빌드의 Artifacts에서 ZIP을 받으세요. 압축을 풀고 <strong>keyfolio.exe</strong>를 실행하면 됩니다.</p>
+          <a class="button primary" href="https://github.com/Leuconoe/keyfolio/actions/workflows/windows.yml?query=branch%3Amain+is%3Asuccess">Windows 빌드 보기 ↗</a>
         </div>
         <ol>
           <li><a href="https://rustup.rs/">Rust와 Cargo</a>를 설치하세요. Windows에서는 Visual Studio의 C++ 데스크톱 빌드 도구도 필요합니다.</li>
-          <li>GitHub의 <strong>Code → Download ZIP</strong>에서 소스를 받은 뒤 압축을 풀고 <code>Cargo.toml</code>이 있는 폴더에서 PowerShell을 여세요.</li>
+          <li><a href="https://github.com/Leuconoe/keyfolio">GitHub 저장소</a>의 <strong>Code → Download ZIP</strong>에서 소스를 받은 뒤 압축을 풀고 <code>Cargo.toml</code>이 있는 폴더에서 PowerShell을 여세요.</li>
           <li>아래 명령을 실행하면 빌드한 앱이 열립니다.
             <div class="command"><code id="command">cargo run --release --locked</code><button type="button" id="copy" aria-live="polite">복사</button></div>
           </li>

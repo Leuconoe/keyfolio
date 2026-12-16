@@ -6,11 +6,13 @@ const reply = (status, data = {}) => Response.json(data, {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    const token = env.GITHUB_TOKEN?.trim();
+    const configured = /^github_pat_[a-zA-Z0-9_]+$/.test(token ?? "");
     if (path === "/health" && request.method === "GET")
-      return reply(env.GITHUB_TOKEN ? 200 : 503, {configured: !!env.GITHUB_TOKEN});
+      return reply(configured ? 200 : 503, {configured});
     if (path !== "/report") return reply(404);
     if (request.method !== "POST") return reply(405);
-    if (!env.GITHUB_TOKEN) return reply(503);
+    if (!configured) return reply(503, {error:"token_configuration"});
     if (!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type") || "")) return reply(415);
     const size = Number(request.headers.get("Content-Length"));
     if (!Number.isInteger(size) || size < 1 || size > 16384) return reply(413);
@@ -26,9 +28,9 @@ export default {
     const literal = body.replaceAll("@", "＠").replace(/^/gm, "    ");
     try {
       const result = await fetch(endpoint, {
-        method: "POST", redirect: "error",
+        method: "POST", redirect: "manual",
         headers: {
-          "Authorization": "Bearer " + env.GITHUB_TOKEN,
+          "Authorization": "Bearer " + token,
           "Accept": "application/vnd.github+json",
           "User-Agent": "Keyfolio-Reports",
           "Content-Type": "application/json"
@@ -38,9 +40,14 @@ export default {
           body: "Keyfolio 앱에서 접수된 외부 사용자 신고입니다. 작성자 계정은 접수 담당 계정입니다.\n\n" + literal
         })
       });
-      if (result.status !== 201) return reply(502);
+      // GitHub 응답 본문과 인증 정보는 공개하지 않는다.
+      if (result.status === 401) return reply(503, {error:"github_auth"});
+      if (result.status === 403 || result.status === 404) return reply(503, {error:"github_access"});
+      if (result.status === 410) return reply(503, {error:"issues_disabled"});
+      if (result.status === 422) return reply(422, {error:"github_validation"});
+      if (result.status !== 201) return reply(502, {error:"github_response"});
       const {number} = await result.json();
       return Number.isSafeInteger(number) ? reply(201, {number}) : reply(502);
-    } catch { return reply(502); }
+    } catch { return reply(502, {error:"github_connection"}); }
   }
 };
