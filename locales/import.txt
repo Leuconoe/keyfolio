@@ -1,0 +1,7 @@
+KeyLab DB 영문 상세 페이지 본문을 클릭하고 Ctrl+A, Ctrl+C로 복사해 주세요.|Click inside the English product page on KeyLab DB, then press Ctrl+A and Ctrl+C to copy it.|请点击 KeyLab DB 英文产品详情页的正文，然后按 Ctrl+A 全选，再按 Ctrl+C 复制。|請點選 KeyLab DB 英文產品詳細資料頁面的內文，按 Ctrl+A 全選，再按 Ctrl+C 複製。|Clique no conteúdo da página do produto em inglês no KeyLab DB e pressione Ctrl+A e depois Ctrl+C para copiar.
+연결을 준비할 수 없습니다.|Could not set up the connection.|无法建立连接。|無法建立連線。|Não foi possível estabelecer a conexão.
+입력 내용이 너무 큽니다.|The input is too large.|输入的内容过大。|輸入的內容過大。|O conteúdo inserido é muito grande.
+사진 형식을 확인해 주세요.|Check the image format.|请检查图片格式。|請檢查圖片格式。|Verifique o formato da imagem.
+클립보드에 사진이 없습니다. 브라우저에서 이미지 복사를 선택해 주세요.|No image found on the clipboard. Select “Copy image” in your browser.|剪贴板中没有图片。请在浏览器中选择“复制图片”。|剪貼簿中沒有圖片。請在瀏覽器中選擇「複製圖片」。|Não há imagens na área de transferência. Selecione “Copiar imagem” no navegador.
+사진 다운로드 실패|Image download failed|图片下载失败|圖片下載失敗|Falha ao baixar a imagem
+사진 용량 초과|Image exceeds the size limit|图片大小超出限制|圖片大小超過限制|A imagem excede o limite de tamanho

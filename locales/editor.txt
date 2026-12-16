@@ -1,0 +1,87 @@
+직접 입력 또는 목록에서 복수 선택|Type or select multiple options|手动输入或从列表中多选|手動輸入或從清單中複選|Digite ou selecione várias opções
+목록 선택|Select|从列表选择|從清單選擇|Selecionar
+검색 결과 없음|No results|无搜索结果|沒有搜尋結果|Nenhum resultado
+직접 입력|Custom|手动输入|手動輸入|Outro
+사진은 이미지 복사 후 Ctrl+V로 추가해 주세요.|To add a photo, copy the image and press Ctrl+V.|复制图片后按 Ctrl+V 添加照片。|複製圖片後按 Ctrl+V 新增照片。|Para adicionar uma foto, copie a imagem e pressione Ctrl+V.
+가져오기가 중단되었습니다.|Import interrupted.|导入已中断。|匯入已中斷。|Importação interrompida.
+KeyLab DB 열기 ↗|Open KeyLab DB ↗|打开 KeyLab DB ↗|開啟 KeyLab DB ↗|Abrir KeyLab DB ↗
+스위치를 고른 뒤 상세 페이지 본문을 Ctrl+A → Ctrl+C로 복사하세요.|Choose a switch, then copy the entire product page with Ctrl+A and Ctrl+C.|选择轴体后，在详情页按 Ctrl+A 全选，再按 Ctrl+C 复制。|選擇軸體後，在詳情頁按 Ctrl+A 全選，再按 Ctrl+C 複製。|Escolha um switch e copie a página do produto com Ctrl+A e Ctrl+C.
+여기서 Ctrl+V를 누르면 이름, 제조사, 압력 등 빈칸이 자동으로 채워집니다.|Press Ctrl+V here to fill in missing details such as name, manufacturer and force.|在此按 Ctrl+V，自动补全名称、制造商、压力等空白字段。|在此按 Ctrl+V，自動補齊名稱、製造商、壓力等空白欄位。|Pressione Ctrl+V aqui para preencher campos em branco como nome, fabricante e força.
+복사한 사양 붙여넣기  Ctrl+V|Paste specs  Ctrl+V|粘贴规格  Ctrl+V|貼上規格  Ctrl+V|Colar especificações  Ctrl+V
+먼저 제품 페이지 전체를 복사해 주세요.|Copy the entire product page first.|请先复制整个产品详情页。|請先複製整個產品詳情頁。|Primeiro, copie a página inteira do produto.
+제품 사진 포함|Include product photo|包含产品照片|包含產品照片|Incluir foto do produto
+지원하는 판매자 사이트에서 대표 사진을 내려받습니다.|Download the main photo from a supported retailer.|从支持的商家网站下载主图。|從支援的商家網站下載主圖。|Baixar a foto principal de uma loja compatível.
+제품 정보를 확인하고 있습니다.|Checking product details…|正在查询产品信息…|正在查詢產品資訊…|Consultando dados do produto…
+사양을 입력했습니다.|Specs imported.|已导入规格。|已匯入規格。|Especificações importadas.
+이전 사진|Previous photo|上一张|上一張|Foto anterior
+다음 사진|Next photo|下一张|下一張|Próxima foto
+대표 사진|Cover photo|主图|封面照片|Foto de capa
+대표로 지정|Set as cover|设为主图|設為封面|Usar como capa
+사진 변경|Change photo|更换照片|更換照片|Trocar foto
++ 사진 추가|+ Add photo|+ 添加照片|+ 新增照片|+ Adicionar foto
+이미지|Images|图片|圖片|Imagens
+사진 붙여넣기  Ctrl+V|Paste photo  Ctrl+V|粘贴照片  Ctrl+V|貼上照片  Ctrl+V|Colar foto  Ctrl+V
+사진 제거|Remove photo|移除照片|移除照片|Remover foto
+장착한 액세서리·비품|Installed accessories and parts|已安装的配件和零件|已安裝的配件和零件|Acessórios e peças instalados
+장착한 스위치|Installed switches|已安装的轴体|已安裝的軸體|Switches instalados
+장착한 키보드|Installed on|已安装到以下键盘|已安裝於下列鍵盤|Teclados com esta peça
+남은 수량 {n}개|{n} available|剩余 {n} 个|剩餘 {n} 個|Disponíveis: {n}
+{category} 등록 후 장착 수량을 입력할 수 있습니다.|Add an item under {category} first to enter the installed quantity.|请先在“{category}”中添加物品，再输入安装数量。|請先在「{category}」中新增物品，再輸入安裝數量。|Adicione um item em “{category}” antes de informar a quantidade instalada.
+장착 대상 검색|Search items to link|搜索要关联的物品|搜尋要連結的物品|Buscar itens para vincular
+개| pcs|个|個| un.
+최대 {max}개|Up to {max}|最多 {max} 个|最多 {max} 個|Máximo de {max}
+하위 카테고리|Subcategory|子分类|子分類|Subcategoria
+새 이름 입력 후 저장하면 추가됩니다|Enter a new name and save to add it|输入新名称并保存即可添加|輸入新名稱並儲存即可新增|Digite um nome e salve para criar
+등록된 분류|Existing|已有分类|現有分類|Existentes
+미분류|Uncategorized|未分类|未分類|Sem categoria
+품목명 *|Item name *|物品名称 *|物品名稱 *|Nome do item *
+작가 / 메이커|Artist / maker|作者 / 制作者|作者 / 製作者|Artista / criador
+제조사|Manufacturer|制造商|製造商|Fabricante
+상세 사양 및 튜닝|Specifications and tuning|详细规格与调校|詳細規格與調校|Especificações e ajustes
+바닥압 (gf)|Bottom-out force (gf)|触底压力 (gf)|觸底壓力 (gf)|Força no fim do curso (gf)
+커스텀 스위치|Custom switch|客制化轴体|客製化軸體|Switch personalizado
+색상|Color|颜色|顏色|Cor
+커스텀 키보드|Custom keyboard|客制化键盘|客製化鍵盤|Teclado personalizado
+연결 모드|Connectivity|连接方式|連線方式|Conexão
+트라이모드|Tri-mode|三模|三模|Modo triplo
+결합 방식|Mounting style|固定方式|固定方式|Montagem
+폼 및 하우징 튜닝|Foam and case mods|填充与外壳改装|填充與外殼改裝|Espuma e ajustes
+보강판|Plate|定位板|定位板|Placa de suporte
+보관함 / 장착 위치|Storage box / key position|收纳盒 / 安装位置|收納盒 / 安裝位置|Estojo / posição da tecla
+보관 위치|Storage location|存放位置|存放位置|Local de armazenamento
+구매처 / 입수 경로|Seller / source|购买渠道 / 来源|購買管道 / 來源|Vendedor / origem
+보유 수량|Quantity owned|持有数量|持有數量|Quantidade total
+총 구매가|Total price paid|购买总价|購買總價|Total pago
+미입력|Not entered|未填写|未填寫|Não informado
+키캡 연결|Link keycaps|关联键帽|連結鍵帽|Vincular teclas
+키캡 세트 선택|Select a keycap set|选择键帽套装|選擇鍵帽組|Selecionar jogo de teclas
+선택 가능한 키캡이 없습니다.|No keycap sets available.|没有可选的键帽套装。|沒有可選的鍵帽組。|Nenhum jogo de teclas disponível.
+장착 키캡 이름 직접 입력|Enter installed keycap name|输入已安装的键帽名称|輸入已安裝的鍵帽名稱|Digite o nome das teclas instaladas
+스위치 연결|Link switches|关联轴体|連結軸體|Vincular switches
+총 {n}개 장착|{n} installed|共安装 {n} 个|共安裝 {n} 個|Instalados: {n}
+스위치 이름 직접 입력|Enter switch name|输入轴体名称|輸入軸體名稱|Digite o nome do switch
+기존 재고 연결|Use existing stock|关联现有库存|連結現有庫存|Usar estoque existente
+완제 포함 스위치 신규 등록|Add switches included with keyboard|新增成品键盘自带的轴体|新增成品鍵盤隨附的軸體|Cadastrar switches de fábrica
+액세서리·비품 연결  ·  {parts}개 장착 중|Accessories and parts  ·  {parts} installed|配件和零件  ·  已安装 {parts} 个|配件和零件  ·  已安裝 {parts} 個|Acessórios e peças  ·  {parts} em uso
+키보드별 장착 수량  ·  {count}개 장착 중|By keyboard  ·  {count} installed|按键盘查看  ·  已安装 {count} 个|依鍵盤檢視  ·  已安裝 {count} 個|Por teclado  ·  {count} em uso
+메모|Notes|备注|備註|Notas
+항목명|Field name|字段名称|欄位名稱|Nome do campo
+값|Value|值|值|Valor
+제거|Remove|移除|移除|Remover
++ 사용자 항목 추가|+ Add custom field|+ 添加自定义字段|+ 新增自訂欄位|+ Adicionar campo personalizado
+연결할 키캡 세트를 선택해 주세요.|Select a keycap set to link.|请选择要关联的键帽套装。|請選擇要連結的鍵帽組。|Selecione um jogo de teclas para vincular.
+연결할 스위치 수량을 입력하거나 스위치 연결을 해제해 주세요.|Enter the number of installed switches or turn off switch linking.|请输入安装的轴体数量，或取消轴体关联。|請輸入安裝的軸體數量，或取消軸體連結。|Informe a quantidade de switches instalados ou desative o vínculo.
+제조사 / 작가|Manufacturer / artist|制造商 / 作者|製造商 / 作者|Fabricante / artista
+구분|Type|类别|類型|Tipo
+재고|Stock|库存|庫存|Estoque
+구매처|Seller|商家|賣家|Vendedor
+빌드 변경 이력|Build history|组装变更记录|組裝變更紀錄|Histórico de montagem
+연결된 소장품|Linked items|关联物品|已連結的物品|Itens vinculados
+공유용 스냅샷|Share snapshot|分享快照|分享快照|Compartilhar imagem
+{category} 정보 수정|Edit · {category}|编辑{category}信息|編輯{category}資訊|Editar · {category}
+삭제 확정|Confirm deletion|确认删除|確認刪除|Confirmar exclusão
+유지|Keep|保留|保留|Manter
+기본 스위치 이름 *|Stock switch name *|原装轴体名称 *|原廠軸體名稱 *|Switch de fábrica *
+장착 수량 *|Installed quantity *|安装数量 *|安裝數量 *|Qtde. instalada *
+새 스위치 묶음으로 등록합니다. 보유 {n}개 · 장착 {n}개 · 잔여 0개|A new batch will be added. Owned {n} · Installed {n} · Available 0|将新增一批轴体。持有 {n} 个 · 已安装 {n} 个 · 剩余 0 个|將新增一批軸體。持有 {n} 個 · 已安裝 {n} 個 · 剩餘 0 個|Será criado um novo lote. Total {n} · Em uso {n} · Disponíveis 0
+완제 키보드에 포함된 스위치 개수를 입력해 주세요.|Enter the number of switches included with the keyboard.|请输入成品键盘自带的轴体数量。|請輸入成品鍵盤隨附的軸體數量。|Informe a quantidade de switches que vieram com o teclado.

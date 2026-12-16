@@ -1,4 +1,4 @@
-use crate::{Category, Item, Store, home};
+use crate::{Category, Item, Store, home, i18n::tr, options};
 use ab_glyph::{Font, FontRef, ScaleFont, point};
 use eframe::egui::*;
 use image::{Rgba, RgbaImage};
@@ -40,9 +40,15 @@ fn label(img: &mut RgbaImage, text: &str, x: u32, y: u32, width: u32, size: f32,
     let Ok(font) = FontRef::try_from_slice(bytes) else {
         return;
     };
-    let font = font.as_scaled(size);
+    let fallback = crate::i18n::chinese_font().and_then(|data| FontRef::try_from_slice(data).ok());
     let mut pen = x as f32;
     for ch in text.chars() {
+        let font = if font.glyph_id(ch).0 == 0 {
+            fallback.as_ref().unwrap_or(&font)
+        } else {
+            &font
+        }
+        .as_scaled(size);
         let id = font.glyph_id(ch);
         let next = pen + font.h_advance(id);
         if next > (x + width) as f32 {
@@ -85,18 +91,21 @@ fn rows(item: &Item, items: &[Item], options: Options) -> Vec<(&'static str, Str
     };
     let caps = parts(Category::Keycaps);
     let switches = parts(Category::Switch);
-    let tuning = [item.plate.as_str(), &item.tuning]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
+    let tuning = [
+        options::display(&item.plate, options::PLATES),
+        options::display(&item.tuning, options::TUNING),
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .collect::<Vec<_>>()
+    .join(" · ");
     let values = [
         String::new(),
         item.maker.clone(),
         item.spec.clone(),
         item.variant.clone(),
         item.color.clone(),
-        item.mount.clone(),
+        options::display(&item.mount, options::MOUNTS),
         tuning,
         if caps.is_empty() {
             item.keycaps.clone()
@@ -172,7 +181,7 @@ fn render(
         );
     }
     for (key, val) in lines {
-        label(&mut img, key, 62, y, 225, 29., [103, 64, 219]);
+        label(&mut img, tr(key), 62, y, 225, 29., [103, 64, 219]);
         label(&mut img, &val, 300, y, 860, 30., [35, 29, 62]);
         y += 55;
     }
@@ -206,11 +215,11 @@ impl Snapshot {
             )
             .show(ctx, |ui| {
                 ui.set_width(640.);
-                ui.heading("공유용 스냅샷");
+                ui.heading(tr("공유용 스냅샷"));
                 let before = *options;
                 ui.horizontal_wrapped(|ui| {
                     for (v, name) in options.iter_mut().zip(LABELS) {
-                        ui.checkbox(v, name);
+                        ui.checkbox(v, tr(name));
                     }
                 });
                 if self.preview.is_none() || before != *options {
@@ -236,7 +245,7 @@ impl Snapshot {
                         ));
                     });
                     ui.horizontal(|ui| {
-                        if ui.add(crate::editor::primary("PNG 저장")).clicked()
+                        if ui.add(crate::editor::primary(tr("PNG 저장"))).clicked()
                             && let Some(path) = rfd::FileDialog::new()
                                 .set_file_name("Keyfolio.png")
                                 .add_filter("PNG", &["png"])
@@ -247,7 +256,7 @@ impl Snapshot {
                                 |_| "이미지를 저장했습니다.".into(),
                             );
                         }
-                        if ui.button("이미지 복사").clicked()
+                        if ui.button(tr("이미지 복사")).clicked()
                             && let Ok(img) = image::load_from_memory(bytes)
                         {
                             let buf = img.into_rgba8();
@@ -257,15 +266,15 @@ impl Snapshot {
                             ));
                             self.message = "이미지를 복사했습니다.".into();
                         }
-                        ui.label("선택 항목은 다음에도 유지됩니다.");
+                        ui.label(tr("선택 항목은 다음에도 유지됩니다."));
                     });
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("돌아가기").clicked() {
+                    if ui.button(tr("돌아가기")).clicked() {
                         self.active = false;
                         self.preview = None;
                     }
-                    ui.label(&self.message);
+                    ui.label(tr(&self.message));
                 });
             });
         if modal.should_close() {

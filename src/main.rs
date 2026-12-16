@@ -4,6 +4,8 @@ mod drive;
 mod editor;
 mod gallery;
 mod home;
+mod i18n;
+use i18n::tr;
 mod model;
 mod options;
 mod photo;
@@ -47,9 +49,10 @@ struct App {
 }
 impl App {
     fn new(ctx: &Context) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
-        home::theme(ctx);
         let mut store = Store::open().map_err(|e| e.to_string())?;
         let pref = settings::Preferences::load(&store);
+        pref.language.activate();
+        home::theme(ctx);
         let mut settings = settings::Settings::default();
         let mut error = store
             .0
@@ -58,7 +61,7 @@ impl App {
                 [],
                 |r| r.get::<_, String>(0),
             )
-            .map(|msg| format!("지난 종료 시 동기화 실패 · {msg}"))
+            .map(|msg| format!("{} · {}", tr("지난 종료 시 동기화 실패"), tr(&msg)))
             .unwrap_or_default();
         if !error.is_empty() {
             let _ = store
@@ -70,7 +73,7 @@ impl App {
                 Ok(msg) => settings.status = msg,
                 Err(msg) => {
                     settings.status = msg.clone();
-                    error = format!("Drive 동기화 보류 · {msg}");
+                    error = format!("{} · {}", tr("Drive 동기화 보류"), tr(&msg));
                 }
             }
         }
@@ -142,18 +145,18 @@ impl App {
         };
         ui.horizontal(|ui| {
             ui.heading(if purchases {
-                "구매 내역"
+                tr("구매 내역")
             } else {
-                "내 컬렉션"
+                tr("내 컬렉션")
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(editor::primary("+ 소장품 등록")).clicked() {
+                if ui.add(editor::primary(tr("+ 소장품 등록"))).clicked() {
                     self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
                 }
                 let search = ui.add(
                     TextEdit::singleline(&mut self.query)
                         .desired_width(245.)
-                        .hint_text("이름, 제조사, 보관 위치 검색")
+                        .hint_text(tr("이름, 제조사, 보관 위치 검색"))
                         .margin(Margin::symmetric(10, 8)),
                 );
                 if self.focus {
@@ -167,7 +170,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 for value in std::iter::once(None).chain(Category::ALL.map(Some)) {
                     if ui
-                        .selectable_label(cat == value, value.map_or("전체", Category::label))
+                        .selectable_label(cat == value, tr(value.map_or("전체", Category::label)))
                         .clicked()
                     {
                         self.page = Page::List(value);
@@ -179,7 +182,7 @@ impl App {
                 && self.groups.iter().any(|(c, _)| *c == cat)
             {
                 ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut self.subgroup, String::new(), "모든 하위 분류");
+                    ui.selectable_value(&mut self.subgroup, String::new(), tr("모든 하위 분류"));
                     for (_, group) in self.groups.iter().filter(|(c, _)| *c == cat) {
                         ui.selectable_value(&mut self.subgroup, group.clone(), group);
                     }
@@ -187,6 +190,7 @@ impl App {
             }
         }
         let index: BTreeMap<_, _> = self.items.iter().map(|i| (i.id.unwrap(), i)).collect();
+        let query = self.query.trim().to_lowercase();
         let filtered: Vec<_> = self
             .items
             .iter()
@@ -195,6 +199,7 @@ impl App {
                     && (!purchases || i.price.is_some())
                     && (self.subgroup.is_empty() || self.subgroup == i.subgroup)
                     && (i.matches(&self.query)
+                        || tr(i.category.label()).to_lowercase().contains(&query)
                         || i.cap_links.iter().any(|id| index[id].matches(&self.query))
                         || i.mounted.keys().any(|id| index[id].matches(&self.query)))
             })
@@ -202,13 +207,7 @@ impl App {
         if matches!(cat, Some(Category::Switch | Category::Accessory)) {
             let total: i64 = filtered.iter().map(|i| i.quantity).sum();
             let left: i64 = filtered.iter().map(|i| i.remaining()).sum();
-            ui.colored_label(
-                VIOLET,
-                format!(
-                    "총 보유 {total}개  ·  장착 {}개  ·  잔여 {left}개",
-                    total - left
-                ),
-            );
+            ui.colored_label(VIOLET, i18n::stock(total, left));
         }
         if purchases {
             let mut totals = BTreeMap::<&str, i128>::new();
@@ -233,18 +232,18 @@ impl App {
                 self.art
                     .icon(ui.painter(), cat.unwrap_or_default(), rect.center(), 160.);
                 ui.heading(if !self.query.is_empty() || !self.subgroup.is_empty() {
-                    "검색 결과가 없습니다"
+                    tr("검색 결과가 없습니다")
                 } else if purchases {
-                    "구매가를 입력한 품목이 없습니다"
+                    tr("구매가를 입력한 품목이 없습니다")
                 } else {
-                    "아직 등록된 소장품이 없습니다"
+                    tr("아직 등록된 소장품이 없습니다")
                 });
                 if !self.query.is_empty() || !self.subgroup.is_empty() {
-                    if ui.button("필터 초기화").clicked() {
+                    if ui.button(tr("필터 초기화")).clicked() {
                         self.query.clear();
                         self.subgroup.clear();
                     }
-                } else if ui.add(editor::primary("+ 소장품 등록")).clicked() {
+                } else if ui.add(editor::primary(tr("+ 소장품 등록"))).clicked() {
                     self.edit(ui.ctx(), Item::new(cat.unwrap_or_default()));
                 }
             });
@@ -314,14 +313,14 @@ impl App {
                                         {
                                             selected = Some(item.clone());
                                         }
-                                        ui.colored_label(VIOLET, item.category.label());
+                                        ui.colored_label(VIOLET, tr(item.category.label()));
                                         if !item.subgroup.is_empty() {
                                             ui.colored_label(VIOLET, &item.subgroup);
                                         }
                                     });
                                     let mut meta = vec![format!("#{id}")];
                                     if item.custom {
-                                        meta.push("커스텀".into());
+                                        meta.push(tr("커스텀").into());
                                     }
                                     for s in [&item.maker, &item.spec, &item.location] {
                                         if !s.is_empty() {
@@ -332,14 +331,9 @@ impl App {
                                         item.category,
                                         Category::Switch | Category::Accessory
                                     ) {
-                                        meta.push(format!(
-                                            "총 보유 {}개 · 장착 {}개 · 잔여 {}개",
-                                            item.quantity,
-                                            item.quantity - item.remaining(),
-                                            item.remaining()
-                                        ));
+                                        meta.push(i18n::stock(item.quantity, item.remaining()));
                                     } else if item.quantity > 1 {
-                                        meta.push(format!("{}개", item.quantity));
+                                        meta.push(format!("{}{}", item.quantity, tr("개")));
                                     }
                                     if purchases && !item.seller.is_empty() {
                                         meta.push(item.seller.clone());
@@ -348,9 +342,9 @@ impl App {
                                     if !item.cap_links.is_empty() {
                                         ui.horizontal_wrapped(|ui| {
                                             ui.label(if item.category == Category::Keycaps {
-                                                "장착 키보드"
+                                                tr("장착 키보드")
                                             } else {
-                                                "장착 키캡"
+                                                tr("장착 키캡")
                                             });
                                             for other in &item.cap_links {
                                                 let target = index[other];
@@ -366,16 +360,17 @@ impl App {
                                     if !item.mounted.is_empty() {
                                         ui.horizontal_wrapped(|ui| {
                                             ui.label(if item.category != Category::Keyboard {
-                                                "장착 키보드"
+                                                tr("장착 키보드")
                                             } else {
-                                                "장착 부품"
+                                                tr("장착 부품")
                                             });
                                             for (other, n) in &item.mounted {
                                                 let target = index[other];
                                                 if ui
                                                     .link(format!(
-                                                        "{} (#{other}) · {n}개",
-                                                        target.name
+                                                        "{} (#{other}) · {n}{}",
+                                                        target.name,
+                                                        tr("개")
                                                     ))
                                                     .clicked()
                                                 {
@@ -386,7 +381,7 @@ impl App {
                                     }
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if ui.button("수정").clicked() {
+                                    if ui.button(tr("수정")).clicked() {
                                         editing = true;
                                         selected = Some(item.clone());
                                     }
@@ -413,6 +408,7 @@ impl App {
 
     fn screen(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        self.pref.language.activate();
         let mut action = home::header(ui, self.page);
         if !self.settings.open
             && self.editor.is_none()
@@ -423,7 +419,7 @@ impl App {
         if !self.error.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(Color32::DARK_RED, &self.error);
-                if ui.button("닫기").clicked() {
+                if ui.button(tr("닫기")).clicked() {
                     self.error.clear();
                 }
             });
@@ -488,6 +484,11 @@ impl App {
             if let Some(editor) = &mut self.editor {
                 editor.read_only = true;
             }
+        }
+        if self.pref.language != prior.language {
+            self.pref.language.activate();
+            home::theme(&ctx);
+            ctx.request_repaint();
         }
         if self.pref != prior
             && let Err(e) = self.pref.save(&self.store)

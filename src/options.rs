@@ -65,6 +65,44 @@ pub const PLATES: &[&str] = &[
     "PEEK",
 ];
 
+fn map_parts(value: &str, choices: &[&str], reverse: bool) -> String {
+    value
+        .split(',')
+        .map(|part| {
+            let key = part.trim();
+            if reverse && let Some(choice) = choices.iter().find(|c| crate::i18n::tr(c) == key) {
+                part.replacen(key, choice, 1)
+            } else if !reverse && choices.contains(&key) {
+                part.replacen(key, crate::i18n::tr(key), 1)
+            } else {
+                part.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+pub fn display(value: &str, choices: &[&str]) -> String {
+    map_parts(value, choices, false)
+}
+
+pub fn from_display(value: &str, choices: &[&str]) -> String {
+    map_parts(value, choices, true)
+}
+
+#[test]
+fn localized_options_preserve_custom_text_and_storage() {
+    use crate::i18n::Language;
+    for (lang, _) in Language::ALL {
+        lang.activate();
+        for group in [MOUNTS, TUNING, PLATES] {
+            let original = format!(" custom, {} , 내 옵션", group.join(", "));
+            assert_eq!(from_display(&display(&original, group), group), original);
+        }
+    }
+    Language::Korean.activate();
+}
+
 pub fn toggle(value: &mut String, choice: &str) {
     let mut selected: Vec<_> = value
         .split(',')

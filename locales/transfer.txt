@@ -1,0 +1,41 @@
+Excel 내보내기|Export to Excel|导出到 Excel|匯出至 Excel|Exportar para Excel
+사진을 제외한 소장품, 상세 사양, 장착 내역과 빌드 이력을 저장합니다. 구매가와 메모도 포함됩니다.|Save your collection, specs, installed parts and build history. The file includes purchase prices and notes but no photos.|保存藏品、详细规格、已安装部件和组装历史。文件包含购买价格和备注，不含照片。|儲存收藏、詳細規格、已安裝零件和組裝紀錄。檔案包含購入價格和備註，不含照片。|Salve a coleção, as especificações, as peças instaladas e o histórico de montagens. O arquivo inclui preços de compra e notas, sem fotos.
+XLSX 저장|Save XLSX|保存 XLSX|儲存 XLSX|Salvar XLSX
+저장 완료 · {path}|Saved · {path}|已保存 · {path}|已儲存 · {path}|Arquivo salvo · {path}
+저장 실패 · {error}|Could not save · {error}|保存失败 · {error}|儲存失敗 · {error}|Falha ao salvar · {error}
+연결된 부품을 찾을 수 없습니다.|A linked part could not be found.|找不到已关联的部件。|找不到已連結的零件。|Não foi possível encontrar uma peça vinculada.
+Notion에 보내기|Send to Notion|发送到 Notion|傳送至 Notion|Enviar para o Notion
+별도 데이터베이스에 ‘Keyfolio ID’ 텍스트 열을 만드세요. 토큰은 현재 세션에서만 사용합니다.|Create a text column named “Keyfolio ID” in a separate database. The token is used only for this session.|请在单独的数据库中创建名为“Keyfolio ID”的文本列。令牌仅用于当前会话。|請在獨立的資料庫建立名為「Keyfolio ID」的文字欄。權杖僅用於本次工作階段。|Crie uma coluna de texto chamada “Keyfolio ID” em um banco de dados separado. O token será usado apenas nesta sessão.
+Notion 데이터베이스 링크 또는 ID|Notion database link or ID|Notion 数据库链接或 ID|Notion 資料庫連結或 ID|Link ou ID do banco de dados do Notion
+Notion 내부 연결 토큰|Notion internal integration token|Notion 内部集成令牌|Notion 內部整合權杖|Token de integração interna do Notion
+연결 확인 및 미리보기|Check connection and preview|检查连接并预览|檢查連線並預覽|Verificar conexão e pré-visualizar
+토큰 지우기|Clear token|清除令牌|清除權杖|Limpar token
+품목이 변경되었습니다. 연결을 다시 확인하세요.|The collection changed. Check the connection again.|藏品有变动，请重新检查连接。|收藏已有變動，請重新檢查連線。|A coleção mudou. Verifique a conexão novamente.
+신규 {new}건 · 갱신 {updates}건 · 삭제 없음|New: {new} · Updates: {updates} · No deletions|新增 {new} 项 · 更新 {updates} 项 · 不删除任何内容|新增 {new} 項 · 更新 {updates} 項 · 不刪除任何內容|Novos itens: {new} · Atualizações: {updates} · Nenhuma exclusão
+전송할 열 · {columns}|Columns to send · {columns}|将发送的列 · {columns}|將傳送的欄位 · {columns}|Colunas a enviar · {columns}
+품목 갱신|Update item|更新藏品|更新收藏|Atualizar item
+품목 추가|Add item|添加藏品|新增收藏|Adicionar item
+확인한 품목을 Notion에 전송|Send reviewed items to Notion|将已确认的藏品发送到 Notion|將已確認的收藏傳送至 Notion|Enviar itens revisados para o Notion
+{n}개 품목을 Notion에 전송했습니다.|Items sent to Notion: {n}|已向 Notion 发送 {n} 项。|已傳送 {n} 項至 Notion。|Itens enviados para o Notion: {n}
+{n}건 완료 후 중단했습니다. {error} 재시도 전에 연결을 다시 확인하세요.|Transfer stopped. Items sent: {n}. {error} Check the connection before retrying.|传输中断，已发送 {n} 项。{error} 重试前请重新检查连接。|傳輸中斷，已傳送 {n} 項。{error} 重試前請重新檢查連線。|Envio interrompido. Itens enviados: {n}. {error} Verifique a conexão antes de tentar novamente.
+Notion 응답을 기다리고 있습니다.|Waiting for Notion…|正在等待 Notion 响应…|正在等候 Notion 回應…|Aguardando resposta do Notion…
+연결이 끊어졌습니다.|Connection lost.|连接已断开。|連線已中斷。|A conexão foi interrompida.
+데이터베이스 주소를 확인하세요.|Check the database URL.|请检查数据库地址。|請檢查資料庫網址。|Verifique o endereço do banco de dados.
+로컬 식별자 확인 실패|Could not read the local collection ID.|无法读取本地收藏 ID。|無法讀取本機收藏 ID。|Não foi possível ler o ID da coleção local.
+Notion 데이터베이스의 전체 주소 또는 ID를 입력하세요.|Enter the full Notion database URL or ID.|请输入完整的 Notion 数据库地址或 ID。|請輸入完整的 Notion 資料庫網址或 ID。|Informe o URL completo ou o ID do banco de dados do Notion.
+Notion 연결 실패. 네트워크와 토큰을 확인하세요.|Could not connect to Notion. Check your network and token.|无法连接到 Notion。请检查网络和令牌。|無法連線至 Notion。請檢查網路和權杖。|Falha ao conectar ao Notion. Verifique a rede e o token.
+내부 연결 토큰을 확인하세요.|Check your internal integration token.|请检查内部集成令牌。|請檢查內部整合權杖。|Verifique o token de integração interna.
+데이터베이스 주소, 연결 공유 및 권한을 확인하세요.|Check the database URL, integration access and permissions.|请检查数据库地址、集成共享设置和权限。|請檢查資料庫網址、整合共用設定和權限。|Verifique o endereço do banco de dados, o acesso da integração e as permissões.
+요청이 많습니다. 잠시 후 다시 확인하세요.|Too many requests. Try again later.|请求过多，请稍后重试。|要求過多，請稍後再試。|Muitas solicitações. Tente novamente mais tarde.
+데이터베이스 열 설정을 확인하세요.|Check the database column settings.|请检查数据库列设置。|請檢查資料庫欄位設定。|Verifique as configurações das colunas do banco de dados.
+Notion 응답을 읽지 못했습니다.|Could not read the response from Notion.|无法读取 Notion 响应。|無法讀取 Notion 回應。|Não foi possível ler a resposta do Notion.
+데이터 원본이 없습니다.|No data source found.|未找到数据源。|找不到資料來源。|Nenhuma fonte de dados encontrada.
+데이터 원본이 하나인 전용 데이터베이스를 선택하세요.|Select a dedicated database with one data source.|请选择仅有一个数据源的专用数据库。|請選取只有一個資料來源的專用資料庫。|Selecione um banco de dados exclusivo com uma única fonte de dados.
+열 정보를 읽지 못했습니다.|Could not read column details.|无法读取列信息。|無法讀取欄位資訊。|Não foi possível ler os dados das colunas.
+제목 열이 없습니다.|Title column not found.|找不到标题列。|找不到標題欄。|Coluna de título não encontrada.
+Notion에 Keyfolio ID 텍스트 열을 만드세요.|Create a text column named “Keyfolio ID” in Notion.|请在 Notion 中创建名为“Keyfolio ID”的文本列。|請在 Notion 建立名為「Keyfolio ID」的文字欄。|Crie uma coluna de texto chamada “Keyfolio ID” no Notion.
+조회 결과가 없습니다.|No results returned.|未返回查询结果。|未傳回查詢結果。|A consulta não retornou resultados.
+ID 열을 읽지 못했습니다.|Could not read the ID column.|无法读取 ID 列。|無法讀取 ID 欄。|Não foi possível ler a coluna de ID.
+중복된 Keyfolio ID가 있습니다. 중복 행을 정리하세요.|Duplicate Keyfolio IDs found. Remove duplicate rows.|发现重复的 Keyfolio ID，请清理重复行。|發現重複的 Keyfolio ID，請移除重複的資料列。|Há IDs do Keyfolio duplicados. Remova as linhas duplicadas.
+조회가 완료되지 않았습니다.|The query did not finish.|查询未完成。|查詢尚未完成。|A consulta não foi concluída.
+Notion 연결을 준비할 수 없습니다.|Could not initialize the Notion connection.|无法初始化 Notion 连接。|無法初始化 Notion 連線。|Não foi possível iniciar a conexão com o Notion.

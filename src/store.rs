@@ -223,12 +223,12 @@ impl Store {
                 |r| r.get(0),
             )?;
             if used + n > part.quantity {
-                return Err(format!(
-                    "{}의 장착 가능 수량은 {}개입니다.",
-                    part.name,
-                    part.quantity - used
-                )
-                .into());
+                return Err(
+                    crate::i18n::tr("{name}의 장착 가능 수량은 {count}개입니다.")
+                        .replace("{count}", &(part.quantity - used).to_string())
+                        .replace("{name}", &part.name)
+                        .into(),
+                );
             }
             tx.execute("INSERT INTO mounts VALUES (?,?,?)", [b, s, n])?;
         }

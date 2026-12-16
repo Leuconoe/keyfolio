@@ -1,0 +1,60 @@
+배열|Layout|配列|配列|Layout
+하우징|Case|外壳|外殼|Carcaça
+타입 / 윤활|Type / lubrication|类型 / 润滑|類型 / 潤滑|Tipo / lubrificação
+작동압 (gf)|Actuation force (gf)|触发压力 (gf)|觸發壓力 (gf)|Força de atuação (gf)
+조형 (Sculpt)|Sculpt|造型|造型|Escultura
+컬러웨이|Colorway|配色|配色|Paleta
+프로파일|Profile|高度|高度|Perfil
+재질|Material|材质|材質|Material
+종류|Type|类型|類型|Tipo
+규격 / 색상|Size / color|规格 / 颜色|規格 / 顏色|Medidas / cor
+유선|Wired|有线|有線|Com fio
+2.4G 동글|2.4 GHz dongle|2.4 GHz 接收器|2.4 GHz 接收器|Receptor 2,4 GHz
+블루투스|Bluetooth|蓝牙|藍牙|Bluetooth
+인티 마운트|Integrated mount|一体式固定|一體式固定|Integrada
+탑 마운트|Top mount|上盖固定|上蓋固定|Top mount
+바텀 마운트|Bottom mount|底壳固定|底殼固定|Bottom mount
+샌드위치 마운트|Sandwich mount|三明治结构|三明治結構|Sanduíche
+트레이 마운트|Tray mount|托盘固定|托盤固定|Tray mount
+가스켓 마운트|Gasket mount|垫片结构|墊片結構|Gasket mount
+마운트|Mount|固定结构|固定結構|Montagem
+리프 스프링|Leaf spring|板簧|板簧|Mola de lâmina
+lattice 블럭|Lattice block|格栅块|格柵塊|Bloco treliçado
+오링|O-ring|O 型圈|O 型環|O-ring
+태드폴|Tadpole|蝌蚪钉|蝌蚪釘|Tadpole
+버거|Burger|汉堡式|漢堡式|Burger
+아이솔|Isolated|隔离式|隔離式|Isolada
+양말|Sock|袜套|襪套|Sock
+덤벨|Dumbbell|哑铃|啞鈴|Halter
+자켓|Jacket|护套|護套|Capa
+포론|Poron|Poron|Poron|Poron
+테이프|Tape|胶带|膠帶|Fita
+적층|Laminated|层叠|層疊|Laminada
+시카고볼트|Chicago screw|子母螺丝|子母螺絲|Parafuso Chicago
+레이어|Layer|分层|分層|Camada
+스택|Stack|堆叠|堆疊|Pilha
+그로멧|Grommet|胶圈|膠圈|Bucha
+키스냅|Key snap|卡扣|卡扣|Key snap
+실리콘|Silicone|硅胶|矽膠|Silicone
+노폼|No foam|无填充|無填充|Sem espuma
+풀폼(올폼)|Full foam|全填充|全填充|Espuma completa
+스위치 폼|Switch foam|轴下垫|軸下墊|Espuma dos switches
+쇼트 방지 필름|Insulating film|绝缘膜|絕緣膜|Filme isolante
+하우징 폼|Case foam|底棉|底棉|Espuma da carcaça
+기보강 폼|Plate foam|夹心棉|夾心棉|Espuma da placa
+하부 실리콘|Silicone pad|底部硅胶垫|底部矽膠墊|Base de silicone
+휠납|Wheel weights|平衡配重|平衡配重|Contrapesos
+블로커|Blocker|挡块|擋塊|Bloqueador
+범폰|Bumpons|脚垫|腳墊|Pés de borracha
+무보강|Plateless|无定位板|無定位板|Sem placa
+간이보강|Half plate|半定位板|半定位板|Meia placa
+믹스보강|Hybrid plate|混合定位板|混合定位板|Placa híbrida
+섬보강|Island plate|分岛定位板|分島定位板|Placa segmentada
+알루미늄|Aluminum|铝|鋁|Alumínio
+서스|Stainless steel|不锈钢|不鏽鋼|Aço inoxidável
+황동|Brass|黄铜|黃銅|Latão
+구리|Copper|铜|銅|Cobre
+스틸|Steel|钢|鋼|Aço
+아크릴|Acrylic|亚克力|壓克力|Acrílico
+카본|Carbon fiber|碳纤维|碳纖維|Fibra de carbono
+나무|Wood|木材|木材|Madeira

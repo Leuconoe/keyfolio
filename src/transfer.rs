@@ -1,4 +1,5 @@
 //! Local workbook export and explicit one-way publication of a public subset.
+use crate::i18n::tr;
 use crate::model::{Category, Item, MODES, money};
 use crate::store::Store;
 use eframe::egui::{self, Ui};
@@ -404,21 +405,63 @@ fn publish(api: &Api, plan: Plan) -> Result<Status, String> {
             body["parent"] = json!({"type":"data_source_id","data_source_id":plan.source});
             api.call(Method::POST, "pages", Some(body))
         };
-        result.map_err(|s| {
-            format!("{index}건 완료 후 중단했습니다. {s} 재시도 전에 연결을 다시 확인하세요.")
-        })?;
+        if let Err(error) = result {
+            return Ok(Status::Interrupted(index, error));
+        }
     }
     Ok(Status::Sent(plan.entries.len()))
 }
 enum Status {
     Preview(Plan),
     Sent(usize),
+    Interrupted(usize, String),
+}
+
+// Network jobs run without a UI locale. Translate only when a message is shown.
+#[derive(Default)]
+enum Feedback {
+    #[default]
+    None,
+    Text(&'static str),
+    Saved(String),
+    SaveError(String),
+    NotionError(String),
+    Sent(usize),
+    Interrupted(usize, String),
+}
+
+fn notion_error(error: &str) -> String {
+    if let Some((status, reason)) = error.split_once(" · ") {
+        format!("{status} · {}", tr(reason))
+    } else {
+        tr(error).to_string()
+    }
+}
+
+impl Feedback {
+    fn text(&self) -> Option<String> {
+        Some(match self {
+            Self::None => return None,
+            Self::Text(key) => tr(key).to_string(),
+            Self::Saved(path) => tr("저장 완료 · {path}").replace("{path}", path),
+            Self::SaveError(error) => tr("저장 실패 · {error}").replace("{error}", tr(error)),
+            Self::NotionError(error) => notion_error(error),
+            Self::Sent(n) => {
+                tr("{n}개 품목을 Notion에 전송했습니다.").replace("{n}", &n.to_string())
+            }
+            Self::Interrupted(n, error) => {
+                tr("{n}건 완료 후 중단했습니다. {error} 재시도 전에 연결을 다시 확인하세요.")
+                    .replace("{n}", &n.to_string())
+                    .replace("{error}", &notion_error(error))
+            }
+        })
+    }
 }
 #[derive(Default)]
 pub struct Transfer {
     token: String,
     database: String,
-    message: String,
+    message: Feedback,
     prefix: String,
     preview: Option<Plan>,
     pending: Option<mpsc::Receiver<Result<Status, String>>>,
@@ -431,7 +474,7 @@ impl Transfer {
     ) {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
-        self.message.clear();
+        self.message = Feedback::None;
         self.preview = None;
         let token = self.token.trim().to_string();
         let ctx = ui.ctx().clone();
@@ -440,16 +483,16 @@ impl Transfer {
                 .timeout(Duration::from_secs(25))
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
-                .map_err(|_| "연결을 준비할 수 없습니다.".to_string())
+                .map_err(|_| "Notion 연결을 준비할 수 없습니다.".to_string())
                 .and_then(|client| work(&Api { client, token }));
             let _ = tx.send(result);
             ctx.request_repaint();
         });
     }
     pub fn show(&mut self, ui: &mut Ui, items: &[Item], store: &Store) {
-        ui.heading("Excel 내보내기");
-        ui.label("사진을 제외한 소장품, 상세 사양, 장착 내역과 빌드 이력을 저장합니다. 구매가와 메모도 포함됩니다.");
-        if ui.button("XLSX 저장").clicked()
+        ui.heading(tr("Excel 내보내기"));
+        ui.label(tr("사진을 제외한 소장품, 상세 사양, 장착 내역과 빌드 이력을 저장합니다. 구매가와 메모도 포함됩니다."));
+        if ui.button(tr("XLSX 저장")).clicked()
             && let Some(path) = rfd::FileDialog::new()
                 .set_file_name("Keyfolio.xlsx")
                 .add_filter("Excel", &["xlsx"])
@@ -461,61 +504,60 @@ impl Transfer {
                 path
             };
             self.message = match export(&path, items, store) {
-                Ok(()) => format!("저장 완료 · {}", path.display()),
-                Err(e) => format!("저장 실패 · {e}"),
+                Ok(()) => Feedback::Saved(path.display().to_string()),
+                Err(e) => Feedback::SaveError(e.to_string()),
             };
         }
         ui.separator();
-        ui.heading("Notion에 보내기");
-        ui.label("별도 데이터베이스에 ‘Keyfolio ID’ 텍스트 열을 만드세요. 토큰은 현재 세션에서만 사용합니다.");
+        ui.heading(tr("Notion에 보내기"));
+        ui.label(tr("별도 데이터베이스에 ‘Keyfolio ID’ 텍스트 열을 만드세요. 토큰은 현재 세션에서만 사용합니다."));
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok(status) => {
                     self.pending = None;
                     match status {
                         Ok(Status::Preview(plan)) => self.preview = Some(plan),
-                        Ok(Status::Sent(n)) => {
-                            self.message = format!("{n}개 품목을 Notion에 전송했습니다.")
-                        }
-                        Err(e) => self.message = e,
+                        Ok(Status::Sent(n)) => self.message = Feedback::Sent(n),
+                        Ok(Status::Interrupted(n, e)) => self.message = Feedback::Interrupted(n, e),
+                        Err(e) => self.message = Feedback::NotionError(e),
                     }
                 }
                 Err(mpsc::TryRecvError::Empty) => {
                     ui.spinner();
-                    ui.label("Notion 응답을 기다리고 있습니다.");
+                    ui.label(tr("Notion 응답을 기다리고 있습니다."));
                     return;
                 }
                 Err(_) => {
                     self.pending = None;
-                    self.message = "연결이 끊어졌습니다.".into();
+                    self.message = Feedback::Text("연결이 끊어졌습니다.");
                 }
             }
         }
         let db = ui.add(
             egui::TextEdit::singleline(&mut self.database)
                 .desired_width(f32::INFINITY)
-                .hint_text("Notion 데이터베이스 링크 또는 ID"),
+                .hint_text(tr("Notion 데이터베이스 링크 또는 ID")),
         );
         let token = ui.add(
             egui::TextEdit::singleline(&mut self.token)
                 .password(true)
                 .desired_width(f32::INFINITY)
-                .hint_text("Notion 내부 연결 토큰"),
+                .hint_text(tr("Notion 내부 연결 토큰")),
         );
         if db.changed() || token.changed() {
             self.preview = None;
-            self.message.clear();
+            self.message = Feedback::None;
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
                     !self.token.trim().is_empty(),
-                    egui::Button::new("연결 확인 및 미리보기"),
+                    egui::Button::new(tr("연결 확인 및 미리보기")),
                 )
                 .clicked()
             {
                 let Ok(db) = notion_id(&self.database) else {
-                    self.message = "데이터베이스 주소를 확인하세요.".into();
+                    self.message = Feedback::Text("데이터베이스 주소를 확인하세요.");
                     return;
                 };
                 let Ok(origin) = store.0.query_row(
@@ -523,7 +565,7 @@ impl Transfer {
                     [],
                     |row| row.get::<_, String>(0),
                 ) else {
-                    self.message = "로컬 식별자 확인 실패".into();
+                    self.message = Feedback::Text("로컬 식별자 확인 실패");
                     return;
                 };
                 let prefix = format!("kf-{origin}-");
@@ -533,15 +575,15 @@ impl Transfer {
                     collect(api, &db, rows, &prefix).map(Status::Preview)
                 });
             }
-            if ui.button("토큰 지우기").clicked() {
+            if ui.button(tr("토큰 지우기")).clicked() {
                 self.token = String::new();
                 self.preview = None;
-                self.message.clear();
+                self.message = Feedback::None;
             }
         });
         if let Some(plan) = &self.preview {
             if plan.entries != entries(items, &self.prefix) {
-                self.message = "품목이 변경되었습니다. 연결을 다시 확인하세요.".into();
+                self.message = Feedback::Text("품목이 변경되었습니다. 연결을 다시 확인하세요.");
                 self.preview = None;
             } else {
                 let updates = plan
@@ -549,15 +591,17 @@ impl Transfer {
                     .iter()
                     .filter(|e| plan.existing.contains_key(&e.id))
                     .count();
-                ui.label(format!(
-                    "신규 {}건 · 갱신 {updates}건 · 삭제 없음",
-                    plan.entries.len() - updates
-                ));
-                ui.label(format!(
-                    "전송할 열 · {} · Keyfolio ID   {}",
-                    plan.title,
-                    plan.columns.join(" · ")
-                ));
+                ui.label(
+                    tr("신규 {new}건 · 갱신 {updates}건 · 삭제 없음")
+                        .replace("{new}", &(plan.entries.len() - updates).to_string())
+                        .replace("{updates}", &updates.to_string()),
+                );
+                let columns = std::iter::once(plan.title.as_str())
+                    .chain([KEY])
+                    .chain(plan.columns.iter().copied())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                ui.label(tr("전송할 열 · {columns}").replace("{columns}", &columns));
                 egui::ScrollArea::vertical()
                     .max_height(105.)
                     .show(ui, |ui| {
@@ -565,9 +609,9 @@ impl Transfer {
                             ui.label(format!(
                                 "{}   {}",
                                 if plan.existing.contains_key(&e.id) {
-                                    "갱신"
+                                    tr("품목 갱신")
                                 } else {
-                                    "추가"
+                                    tr("품목 추가")
                                 },
                                 e.name
                             ));
@@ -576,7 +620,7 @@ impl Transfer {
                 if ui
                     .add_enabled(
                         !items.is_empty(),
-                        egui::Button::new("확인한 품목을 Notion에 전송"),
+                        egui::Button::new(tr("확인한 품목을 Notion에 전송")),
                     )
                     .clicked()
                     && let Some(plan) = self.preview.take()
@@ -585,14 +629,30 @@ impl Transfer {
                 }
             }
         }
-        if !self.message.is_empty() {
-            ui.label(&self.message);
+        if let Some(message) = self.message.text() {
+            ui.label(message);
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transfer_messages_follow_ui_language() {
+        use crate::i18n::Language;
+        let msg = Feedback::Interrupted(
+            3,
+            "Notion HTTP 429 · 요청이 많습니다. 잠시 후 다시 확인하세요.".into(),
+        );
+        for (lang, _) in Language::ALL {
+            lang.activate();
+            let rendered = msg.text().unwrap();
+            assert!(rendered.contains('3') && rendered.contains("Notion HTTP 429"));
+            assert_eq!(rendered.contains("요청이"), lang == Language::Korean);
+            assert!(!rendered.contains('{'));
+        }
+        Language::Korean.activate();
+    }
     #[test]
     fn notion_fields_are_limited() {
         let mut item = Item::new(Category::Switch);
