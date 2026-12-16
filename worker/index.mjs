@@ -6,6 +6,27 @@ const reply = (status, data = {}) => Response.json(data, {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    const origin = request.headers.get("Origin");
+    const web = "https://leuconoe.github.io";
+    if (origin !== null && origin !== web) return reply(403);
+    if (request.method === "OPTIONS") {
+      if (origin !== web || path !== "/report" || request.headers.get("Access-Control-Request-Method") !== "POST") return reply(403);
+      return new Response(null, {status:204, headers:{
+        "Access-Control-Allow-Origin":web,
+        "Access-Control-Allow-Methods":"POST",
+        "Access-Control-Allow-Headers":"Content-Type",
+        "Access-Control-Max-Age":"600",
+        "Vary":"Origin"
+      }});
+    }
+    const response = await handle(request,env,path);
+    if (origin === web) response.headers.set("Access-Control-Allow-Origin",web);
+    response.headers.set("Vary","Origin");
+    return response;
+  }
+};
+
+async function handle(request, env, path) {
     const token = env.GITHUB_TOKEN?.trim();
     const configured = /^github_pat_[a-zA-Z0-9_]+$/.test(token ?? "");
     if (path === "/health" && request.method === "GET")
@@ -22,7 +43,7 @@ export default {
     if (!data || typeof data.title !== "string" || typeof data.body !== "string") return reply(400);
     const title = data.title.trim(), body = data.body.trim();
     if (!title || title.length > 100 || /[\r\n]/.test(title) || !body || body.length > 3000) return reply(400);
-    if (/(github_pat_|gh[pousr]_|-----BEGIN .*PRIVATE KEY)/i.test(title + body)) return reply(400);
+    if (/(github_pat_|gh[pousr]_|-----BEGIN .*PRIVATE KEY|bearer )/i.test(title + body)) return reply(400);
     if (!(await env.TOTAL_LIMIT.limit({key: "reports"})).success) return reply(429);
     // 외부 입력은 인용된 본문으로만 전달한다. 저장소, 경로, 작업, 라벨은 변경할 수 없다.
     const literal = body.replaceAll("@", "＠").replace(/^/gm, "    ");
@@ -49,5 +70,4 @@ export default {
       const {number} = await result.json();
       return Number.isSafeInteger(number) ? reply(201, {number}) : reply(502);
     } catch { return reply(502, {error:"github_connection"}); }
-  }
-};
+}

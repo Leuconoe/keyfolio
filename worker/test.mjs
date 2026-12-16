@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import worker from "./index.mjs";
 const env = { GITHUB_TOKEN: "github_pat_test", REPORT_LIMIT: {limit: async()=>({success:true})}, TOTAL_LIMIT: {limit: async()=>({success:true})} };
-const call=(data,overrides={},path="/report")=>{
+const call=(data,overrides={},path="/report",headers={})=>{
   const body=JSON.stringify(data);
-  return worker.fetch(new Request("https://example.test"+path,{method:"POST",headers:{"Content-Type":"application/json","Content-Length":String(Buffer.byteLength(body))},body}),{...env,...overrides});
+  return worker.fetch(new Request("https://example.test"+path,{method:"POST",headers:{"Content-Type":"application/json","Content-Length":String(Buffer.byteLength(body)),...headers},body}),{...env,...overrides});
 };
 let calls=0;
 globalThis.fetch = async (url,opts)=>{
@@ -30,6 +30,24 @@ assert.equal((await call(valid,{REPORT_LIMIT:{limit:async()=>({success:false})}}
 assert.equal((await call({...valid,body:"a".repeat(18000)})).status,413);
 assert.equal((await call(valid)).status,201);
 assert.equal(calls,1);
+const origin="https://leuconoe.github.io";
+const options=(site,method)=>worker.fetch(new Request("https://example.test/report",{
+  method:"OPTIONS",headers:{Origin:site,"Access-Control-Request-Method":method,"Access-Control-Request-Headers":"content-type"}
+}),env);
+const preflight=await options(origin,"POST");
+assert.equal(preflight.status,204);
+assert.equal(preflight.headers.get("Access-Control-Allow-Origin"),origin);
+assert.equal((await options(origin,"DELETE")).status,403);
+assert.equal((await options(origin+".example","POST")).status,403);
+assert.equal((await call(valid,{},"/report",{Origin:"null"})).status,403);
+assert.equal((await call({...valid,body:"Bearer example"})).status,400);
+assert.equal(calls,1);
+for(const data of [valid,{}]){
+  const result=await call(data,{},"/report",{Origin:origin});
+  assert.equal(result.status,data===valid?201:400);
+  assert.equal(result.headers.get("Access-Control-Allow-Origin"),origin);
+}
+assert.equal(calls,2);
 for (const [status, error] of [[401,"github_auth"],[403,"github_access"],[404,"github_access"],[410,"issues_disabled"],[422,"github_validation"],[500,"github_response"]]) {
   globalThis.fetch = async () => new Response("private details", {status});
   const result = await call(valid);

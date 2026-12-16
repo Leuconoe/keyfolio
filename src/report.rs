@@ -8,13 +8,48 @@ const CREATED: &str = "이슈 #{id}을 등록했습니다.";
 const UNCERTAIN: &str =
     "등록 결과를 확인하지 못했습니다. 다시 보내기 전에 GitHub 이슈 목록을 확인해 주세요.";
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Draft {
     title: String,
     body: String,
+    include_environment: bool,
+}
+
+impl Default for Draft {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            body: String::new(),
+            include_environment: true,
+        }
+    }
+}
+
+fn environment() -> String {
+    let platform = match std::env::consts::OS {
+        "macos" => "macOS",
+        "windows" => "Windows",
+        "linux" => "Linux",
+        other => other,
+    };
+    format!(
+        "Keyfolio v{} · Desktop · {} ({})",
+        env!("CARGO_PKG_VERSION"),
+        platform,
+        std::env::consts::ARCH
+    )
 }
 
 impl Draft {
+    fn report_body(&self) -> String {
+        let text = self.body.trim();
+        if self.include_environment {
+            format!("{text}\n\n---\n{}", environment())
+        } else {
+            text.to_owned()
+        }
+    }
+
     fn validate(&self) -> Result<(), &'static str> {
         if self.title.trim().is_empty() || self.body.trim().is_empty() {
             return Err("제목과 내용을 모두 작성해 주세요.");
@@ -22,7 +57,7 @@ impl Draft {
         // Worker의 JavaScript 문자열 길이와 같은 기준으로 검사한다.
         if self.title.trim().encode_utf16().count() > 100
             || self.title.contains(['\r', '\n'])
-            || self.body.trim().encode_utf16().count() > 3000
+            || self.report_body().encode_utf16().count() > 3000
         {
             return Err("제목은 한 줄 100자, 내용은 3,000자까지 작성할 수 있습니다.");
         }
@@ -46,14 +81,14 @@ impl Draft {
     }
 
     fn markdown(&self) -> String {
-        format!("# {}\n\n{}", self.title.trim(), self.body.trim())
+        format!("# {}\n\n{}", self.title.trim(), self.report_body())
     }
 
     fn github_url(&self) -> Url {
         let mut url = Url::parse(&format!("{ISSUES}/new")).unwrap();
         url.query_pairs_mut()
             .append_pair("title", self.title.trim())
-            .append_pair("body", self.body.trim());
+            .append_pair("body", &self.report_body());
         url
     }
 }
@@ -109,7 +144,7 @@ fn request(mut url: Url, draft: Option<Draft>) -> Reply {
         data.validate()?;
         url.set_path("/report");
         let payload =
-            serde_json::json!({"title":data.title.trim(),"body":data.body.trim()}).to_string();
+            serde_json::json!({"title":data.title.trim(),"body":data.report_body()}).to_string();
         if payload.len() > 16384 {
             return Err("신고서가 너무 큽니다. 내용을 줄여 주세요.");
         }
@@ -200,7 +235,9 @@ impl Report {
             ui.label(tr("내용"));
             let body=crate::home::input(ui,TextEdit::multiline(&mut self.draft.body).desired_rows(5).desired_width(f32::INFINITY)
                 .hint_text(tr("재현 순서, 기대한 결과, 실제 결과를 적어 주세요.")));
-            if title.changed()||body.changed(){self.preview=None;self.agreed=false;self.message.clear();}
+            let include=ui.checkbox(&mut self.draft.include_environment,tr("기본 환경 정보 포함"));
+            if self.draft.include_environment {ui.weak(environment());}
+            if title.changed()||body.changed()||include.changed(){self.preview=None;self.agreed=false;self.message.clear();}
             ui.horizontal_wrapped(|ui|{
                 if ui.button(tr("GitHub에서 작성")).on_hover_text(tr("브라우저에서 로그인 후 직접 제출합니다. 입력한 내용은 주소 기록에 남을 수 있습니다.")).clicked(){
                     if let Err(e)=self.draft.validate(){self.message=e.into();}
@@ -240,7 +277,7 @@ impl Report {
                 }
                 ui.group(|ui|{
                     ui.strong(&draft.title);
-                    ui.add(egui::Label::new(&draft.body).wrap());
+                    ui.add(egui::Label::new(draft.report_body()).wrap());
                 });
                 ui.checkbox(&mut self.agreed,tr("공개 이슈로 등록하는 데 동의합니다"));
                 let mut send=false;
@@ -295,6 +332,7 @@ mod tests {
             draft: Draft {
                 title: "Test title".into(),
                 body: "Test body".into(),
+                ..Draft::default()
             },
             ..Default::default()
         };
@@ -356,12 +394,24 @@ mod tests {
         let mut draft = Draft {
             title: "사진 & 등록".into(),
             body: "본문\n# line &labels=admin".into(),
+            ..Draft::default()
         };
         assert!(draft.validate().is_ok());
         let url = draft.github_url();
         assert_eq!(url.path(), "/Leuconoe/keyfolio/issues/new");
         assert_eq!(url.query_pairs().count(), 2);
-        assert_eq!(url.query_pairs().last().unwrap().1, draft.body);
+        assert_eq!(url.query_pairs().last().unwrap().1, draft.report_body());
+        assert!(draft.markdown().ends_with(&environment()));
+        draft.include_environment = false;
+        assert_eq!(
+            draft.github_url().query_pairs().last().unwrap().1,
+            draft.body
+        );
+        assert!(!draft.markdown().contains(&environment()));
+        draft.body = "a".repeat(3000);
+        assert!(draft.validate().is_ok());
+        draft.include_environment = true;
+        assert!(draft.validate().is_err());
         draft.body = "🔎".repeat(1501);
         assert!(draft.validate().is_err());
         draft.body = "Authorization: Bearer test".into();

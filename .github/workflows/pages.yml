@@ -7,7 +7,10 @@ on:
       - docs/site.*
       - docs/assets/**
       - assets/Keyfolio-template.xlsx
+      - Cargo.toml
       - web/**
+      - worker/index.mjs
+      - worker/test.mjs
       - src/schema.sql
       - src/options.rs
       - src/model.rs
@@ -50,6 +53,7 @@ jobs:
         working-directory: web
         run: |
           node --check ../docs/site.js
+          node ../worker/test.mjs
           npm ci --ignore-scripts
           npm test
           npm run build

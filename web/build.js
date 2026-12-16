@@ -15,7 +15,7 @@ execFileSync(existsSync(local) ? local : 'wasm-bindgen', [
 for (const file of ['index.html', 'site.css', 'site.js', 'assets']) {
   cpSync('../docs/' + file, 'dist/' + file, {recursive: true})
 }
-for (const file of ['index.html', 'app.css', 'app.js', 'editor.js', 'db.js', 'shared.js', 'import-worker.js', 'search.js']) {
+for (const file of ['index.html', 'app.css', 'app.js', 'editor.js', 'report.js', 'db.js', 'shared.js', 'import-worker.js', 'search.js']) {
   cpSync(file, out + '/' + file)
 }
 cpSync('../src/schema.sql', out + '/schema.sql')
@@ -27,11 +27,14 @@ cpSync('node_modules/sql.js/LICENSE', out + '/sql.js-LICENSE.txt')
 
 // 데스크톱에 새 선택지를 추가하면 다음 빌드부터 두 앱에 함께 반영한다.
 const source = readFileSync('../src/options.rs', 'utf8')
+const version = readFileSync('../Cargo.toml','utf8').match(/^version\s*=\s*"([^"]+)"/m)?.[1]
+if (!version) throw new Error('Missing Keyfolio version')
 const options = ['MOUNTS', 'TUNING', 'PLATES'].map(name => {
   const literal = source.match(new RegExp('pub const ' + name + ':[^=]+= &(\\[[^;]+\\]);'))?.[1]
   if (!literal) throw new Error('Missing desktop options: ' + name)
   return 'export const ' + name.toLowerCase() + ' = ' + literal
 })
 const terms = readFileSync('../src/search_terms.txt','utf8').trim().split(/\r?\n/).map(line=>line.split('|'))
+options.push('export const appVersion = '+JSON.stringify(version))
 options.push('export const searchTerms = '+JSON.stringify(terms))
 writeFileSync(out + '/options.js', options.join('\n'))
